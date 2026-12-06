@@ -1,0 +1,61 @@
+# Anima LoRA 训练配置 —— Intel Arc (XPU) 适配版
+# 用法：venv\Scripts\python.exe anima_train_network.py --config_file anima_lora_xpu.toml
+# 或者用训练 UI：training-ui\start_training_ui_anima.bat
+
+[model_arguments]
+dit_path = "H:/Stablediffusion模型/stablediffusion/anima_baseV1.safetensors"
+qwen3_path = "H:/Stablediffusion模型/clip/Qwen3-0.6B-Base.safetensors"
+vae_path = "H:/Stablediffusion模型/VAE/qwen_image_vae.safetensors"
+
+[dataset_arguments]
+dataset_config = "E:/anima lora训练炉/datasets/dataset_example.toml"
+cache_latents_to_disk = true
+cache_text_encoder_outputs = true
+
+[training_arguments]
+output_dir = "E:/anima lora训练炉/output/my_anima_lora"
+output_name = "my_anima_lora"
+save_model_as = "safetensors"
+max_train_epochs = 20
+save_every_n_epochs = 1
+# 每轮随 LoRA 同步保存完整可续训 state（优化器/调度器/RNG）；不设 save_last_n_epochs_state = 全部保留旧轮 state
+save_state = true
+# 训练结束再存一份 last state 兜底
+save_state_on_train_end = true
+log_with = "tensorboard"
+logging_dir = "E:/anima lora训练炉/output/my_anima_lora/logs"
+learning_rate = 5e-5
+text_encoder_lr = 5e-5
+# 8bit 优化器已验证可用（bitsandbytes XPU 后端，状态压成 uint8，省约 4 倍显存）
+# 如果哪天 8bit 出问题，把这行换回 "AdamW" 即可
+optimizer_type = "AdamW8bit"
+lr_scheduler = "cosine"
+# 小数据集（30-50 图，总步数 ~600）下 100 步 warmup 占比过大，50 更均衡
+lr_warmup_steps = 50
+mixed_precision = "bf16"
+gradient_checkpointing = true
+# XPU 无 CUDA flash-attn：开启后走分块注意力（省显存，高分辨率不再物化 S×S；略慢于 SDPA）
+flash_attn = false
+max_data_loader_n_workers = 2
+persistent_data_loader_workers = true
+seed = 42022
+
+# ===== 性能开关速查（R1-R6 实测结论，详见 benchmarks/进化日志.md；全部默认关 = 已是最优训练配置） =====
+# ANIMA_XPU_FUSED_OPS=1        训练端融合 kernel：实测打平到略慢（bwd 归约税），不建议开
+# ANIMA_XPU_COMPILE=1          torch.compile：本机机制层阻塞，禁止开
+# ANIMA_CHECKPOINT_RATIO=0.75  显存逃生门：仅显存不够时用（数学等价、速度略慢）
+# ANIMA_XPU_INT8_GEN=1         出图加速 1.67x：只影响 anima_gen.py，与训练无关
+# ANIMA_XPU_ATTN_MODE=lowmem    flash_attn 省显存版（1536 约 8.8GB、~253s/step；默认 fast 约 15.6GB、~173s/step）
+# ANIMA_XPU_ATTN_CHUNK=512      分块大小（默认 512；越大越快、显存越高）
+# ANIMA_XPU_FA2_TRITON=1        强制 fa2_xpu Triton 路径（D=128 极慢，仅实验）
+# ⚠️ 别往这个 toml 加 min_snr_gamma / weighting_scheme——对 Anima 是死参数（R6-B 查实）
+
+[anima_arguments]
+timestep_sample_method = "logit_normal"
+discrete_flow_shift = 3.0
+
+[network_arguments]
+network_module = "networks.lora_anima"
+network_dim = 16
+network_alpha = 16
+network_train_unet_only = true

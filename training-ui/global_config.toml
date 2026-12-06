@@ -1,0 +1,34 @@
+venv_path = "C:\\lora训练炉\\venv"
+
+[model_paths]
+# Anima Paths
+dit_path = "H:\\Stablediffusion模型\\stablediffusion\\anima_baseV1.safetensors"
+qwen3_path = "H:\\Stablediffusion模型\\clip\\Qwen3-0.6B-Base.safetensors"
+vae_path = "H:\\Stablediffusion模型\\VAE\\qwen_image_vae.safetensors"
+
+# Lumina Paths
+lumina_dit_path = ""
+gemma2_path = ""
+lumina_vae_path = ""
+
+# XPU-webui (t-21): 底模扫描目录 —— 任务头部「底模」下拉框的数据源
+[base_model_dirs]
+# SDXL：model_type=sdxl 时扫描此目录下的 .safetensors 文件
+sdxl = "H:\\Stablediffusion模型\\stablediffusion"
+# Anima：留空 = 使用上方 model_paths.dit_path 所在目录
+anima = ""
+
+# XPU-webui (t-21): 任务头部路径字段「最近一次使用值」记忆不存本文件 ——
+# TOML.stringify 重写会丢失全部注释，故改存同目录 last_used.json（字段含义见该文件头注释）：
+#   anima_dit_path / anima_qwen3_path / anima_vae_path  → Anima 三路径字段
+#   sdxl_pretrained_model / sdxl_text_encoder / sdxl_vae → SDXL 底模与可选字段
+# （sdxl_text_encoder 仅记忆不参与训练：sdxl_train_network.py 从底模内嵌读取文本编码器）
+
+[ui]
+background = ""
+background_position = "50% 50%"
+dim_level = 0
+brightness_level = 100
+blur_level = 0
+text_shadow_size = 0
+theme = "github-dark"

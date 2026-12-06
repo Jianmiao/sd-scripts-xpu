@@ -1,0 +1,8 @@
+﻿20:36:09  ==== 测试开始（修正版）====
+20:36:09  === base 启动 (cap 22 min) ===
+20:47:31  RESULT base: 跑到6步 峰值Dedicated=14,947MB 峰值Shared=24,394MB 用时11.4分
+20:47:31  === unsloth 启动 (cap 22 min) ===
+20:52:48  RESULT unsloth: 跑到6步 峰值Dedicated=14,845MB 峰值Shared=7,410MB 用时5.3分
+20:52:48  === lowmem 启动 (cap 32 min) ===
+21:00:13  RESULT lowmem: 跑到6步 峰值Dedicated=14,918MB 峰值Shared=13,697MB 用时7.4分
+21:00:13  ==== 全部测试结束 ====

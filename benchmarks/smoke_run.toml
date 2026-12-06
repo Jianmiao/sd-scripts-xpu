@@ -1,0 +1,46 @@
+# Anima LoRA 训练配置 —— Intel Arc (XPU) 适配版
+# 用法：venv\Scripts\python.exe anima_train_network.py --config_file anima_lora_xpu.toml
+# 或者用训练 UI：training-ui\start_training_ui_anima.bat
+
+[model_arguments]
+dit_path = "H:/Stablediffusion模型/stablediffusion/anima_baseV1.safetensors"
+qwen3_path = "H:/Stablediffusion模型/clip/Qwen3-0.6B-Base.safetensors"
+vae_path = "H:/Stablediffusion模型/VAE/qwen_image_vae.safetensors"
+
+[dataset_arguments]
+dataset_config = "E:/anima lora训练炉/datasets/smoke/dataset_smoke.toml"
+cache_latents_to_disk = false
+cache_text_encoder_outputs = false
+
+[training_arguments]
+output_dir = "E:/anima lora训练炉/output/smoke_out"
+output_name = "smoke_test"
+save_model_as = "safetensors"
+max_train_steps = 4
+save_every_n_epochs = 1
+logging_dir = "E:/anima lora训练炉/output/smoke_out/logs"
+learning_rate = 5e-5
+text_encoder_lr = 5e-5
+# 8bit 优化器已验证可用（bitsandbytes XPU 后端，状态压成 uint8，省约 4 倍显存）
+# 如果哪天 8bit 出问题，把这行换回 "AdamW" 即可
+optimizer_type = "AdamW8bit"
+lr_scheduler = "cosine"
+lr_warmup_steps = 0
+mixed_precision = "bf16"
+gradient_checkpointing = true
+# XPU 没有 flash-attn，走 PyTorch 原生 SDPA
+flash_attn = false
+max_data_loader_n_workers = 0
+persistent_data_loader_workers = false
+seed = 42022
+step_profile = true
+
+[anima_arguments]
+timestep_sample_method = "logit_normal"
+discrete_flow_shift = 3.0
+
+[network_arguments]
+network_module = "networks.lora_anima"
+network_dim = 16
+network_alpha = 16
+network_train_unet_only = true

@@ -1,0 +1,8 @@
+﻿$env:ZE_AFFINITY_MASK='0'
+$env:PYTHONUTF8='1'
+$env:PYTHONIOENCODING='utf-8'
+$env:ANIMA_XPU_ATTN_GC='1'
+$env:OMP_NUM_THREADS='8'
+$env:ANIMA_XPU_ATTN_MODE='lowmem'
+Set-Location 'C:\lora训练炉'
+& 'C:\lora训练炉\venv\Scripts\python.exe' -u anima_train_network.py --config_file 'C:\lora训练炉\.collab\tmp\bswap_test\cfg_lowmem.toml' *> 'C:\lora训练炉\.collab\tmp\bswap_test\log_lowmem.log'

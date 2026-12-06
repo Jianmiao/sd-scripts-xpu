@@ -1,0 +1,8 @@
+{
+  "anima_dit_path": "H:\\Stablediffusion模型\\stablediffusion\\anima_baseV1.safetensors",
+  "anima_qwen3_path": "H:\\Stablediffusion模型\\clip\\Qwen3-0.6B-Base.safetensors",
+  "anima_vae_path": "H:\\Stablediffusion模型\\VAE\\qwen_image_vae.safetensors",
+  "sdxl_pretrained_model": "H:\\Stablediffusion模型\\stablediffusion\\SDXL原神base丨漠北_v4.6.safetensors",
+  "sdxl_text_encoder": "",
+  "sdxl_vae": ""
+}

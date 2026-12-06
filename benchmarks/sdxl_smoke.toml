@@ -1,0 +1,61 @@
+# ============================================================================
+# SDXL LoRA 训练冒烟配置 —— Intel Arc XPU（t-18）
+# 用法（Git Bash）:
+#   PYTHONUTF8=1 venv/Scripts/python.exe sdxl_train_network.py --config_file benchmarks/sdxl_smoke.toml
+# 注意: PYTHONUTF8=1 是硬前提（中文路径/中文标注的 UTF-8 解码）；不要加 python -I，
+#       -E/-I 会吞掉 PYTHONUTF8 环境变量。
+#
+# XPU 关键开关（本机 torch 2.13.0+xpu 原生支持，无需 IPEX 劫持）:
+#   mixed_precision = "bf16"   —— bf16 是本机唯一可靠精度（fp16 实证 NaN）
+#   sdpa = true                —— attention 落 PyTorch SDPA（无 xformers/flash-attn）
+#   save_precision = "bf16"    —— 保存前把 XPU 张量搬回 CPU，safetensors 序列化安全
+# ============================================================================
+
+[model_arguments]
+# ---------------------------------------------------------------------------
+# 底模 = 用户自选池：换任意 SDXL 底模只需要改这一行（kohya 本来就是参数）
+# 本机 H 盘示例:
+#   "H:/Stablediffusion模型/stablediffusion/SDXL原神base丨漠北_v4.6.safetensors"（完整 checkpoint）
+#   "H:/Stablediffusion模型/stablediffusion/autismmixSDXL_Lightning_8step.safetensors"（Lightning 蒸馏合并）
+# 也可以是 diffusers 格式目录或 HuggingFace repo id（脚本自动识别单文件/目录两种格式）
+# ---------------------------------------------------------------------------
+pretrained_model_name_or_path = "H:/Stablediffusion模型/stablediffusion/SDXL原神base丨漠北_v4.6.safetensors"
+# VAE 可选搭配: 注释掉（默认）= 用底模内嵌 VAE（推荐，SDXL 底模都带）。
+# 要换独立 VAE 时取消注释填路径即可，同样只改这一行:
+# vae = "H:/Stablediffusion模型/VAE/sdxl_vae.safetensors"
+
+[dataset_arguments]
+dataset_config = "E:/anima lora训练炉/datasets/smoke/dataset_smoke.toml"
+cache_latents = false
+cache_latents_to_disk = false
+cache_text_encoder_outputs = false
+
+[training_arguments]
+output_dir = "E:/anima lora训练炉/output/sdxl_smoke_out"
+output_name = "sdxl_smoke_mobai"
+save_model_as = "safetensors"
+save_precision = "bf16"
+max_train_steps = 3
+mixed_precision = "bf16"
+gradient_checkpointing = true
+# XPU 无 xformers/flash-attn: 必须 sdpa（PyTorch 原生 scaled_dot_product_attention）
+sdpa = true
+xformers = false
+mem_eff_attn = false
+# 8bit 优化器已在本机验证（bitsandbytes 0.50.2 多后端，Anima 路径同款）
+optimizer_type = "AdamW8bit"
+learning_rate = 1e-4
+lr_scheduler = "constant"
+lr_warmup_steps = 0
+max_grad_norm = 1.0
+max_data_loader_n_workers = 0
+persistent_data_loader_workers = false
+seed = 42022
+# StepProfiler 输出 [PROFILE step N] wall/fwd/bwd/opt/peak_vram（XPU 已适配）
+step_profile = true
+
+[network_arguments]
+network_module = "networks.lora"
+network_dim = 8
+network_alpha = 8
+network_train_unet_only = true

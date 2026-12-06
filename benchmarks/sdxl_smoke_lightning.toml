@@ -1,0 +1,49 @@
+# ============================================================================
+# SDXL LoRA 冒烟配置 —— 通用性验证（t-18 第二次冒烟：Lightning 蒸馏底模）
+# 与 benchmarks/sdxl_smoke.toml 相比，唯一的**底模相关改动**就是
+# pretrained_model_name_or_path 这一行 —— 这就是「换任意 SDXL 底模只改一行」的演示。
+# （max_train_steps / output_name 属冒烟协议与产物命名，与底模无关：
+#   autismmix 是 Lightning 8 步蒸馏合并，不作训练推荐，1 步足够证明加载/前反传/保存全链路。）
+#
+# 用法（Git Bash）:
+#   PYTHONUTF8=1 venv/Scripts/python.exe sdxl_train_network.py --config_file benchmarks/sdxl_smoke_lightning.toml
+# ============================================================================
+
+[model_arguments]
+# ------------------------- 底模：用户任选，换模只改这行 -------------------------
+pretrained_model_name_or_path = "H:/Stablediffusion模型/stablediffusion/autismmixSDXL_Lightning_8step.safetensors"
+# VAE 可选搭配: 注释掉（默认）= 用底模内嵌 VAE（推荐，SDXL 底模都带）。
+# vae = "H:/Stablediffusion模型/VAE/sdxl_vae.safetensors"
+
+[dataset_arguments]
+dataset_config = "E:/anima lora训练炉/datasets/smoke/dataset_smoke.toml"
+cache_latents = false
+cache_latents_to_disk = false
+cache_text_encoder_outputs = false
+
+[training_arguments]
+output_dir = "E:/anima lora训练炉/output/sdxl_smoke_out"
+output_name = "sdxl_smoke_autismmix_lightning"
+save_model_as = "safetensors"
+save_precision = "bf16"
+max_train_steps = 1
+mixed_precision = "bf16"
+gradient_checkpointing = true
+sdpa = true
+xformers = false
+mem_eff_attn = false
+optimizer_type = "AdamW8bit"
+learning_rate = 1e-4
+lr_scheduler = "constant"
+lr_warmup_steps = 0
+max_grad_norm = 1.0
+max_data_loader_n_workers = 0
+persistent_data_loader_workers = false
+seed = 42022
+step_profile = true
+
+[network_arguments]
+network_module = "networks.lora"
+network_dim = 8
+network_alpha = 8
+network_train_unet_only = true

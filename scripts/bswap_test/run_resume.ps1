@@ -1,0 +1,7 @@
+﻿$env:ZE_AFFINITY_MASK='0'
+$env:PYTHONUTF8='1'
+$env:PYTHONIOENCODING='utf-8'
+$env:ANIMA_XPU_ATTN_GC='1'
+$env:OMP_NUM_THREADS='8'
+Set-Location 'C:\lora训练炉'
+& 'C:\lora训练炉\venv\Scripts\python.exe' -u anima_train_network.py --config_file 'C:\lora训练炉\.collab\tmp\bswap_test\cfg_resume.toml' --unsloth_offload_checkpointing --resume "C:\lora训练炉\training-ui\jobs\墨中梦Anima\output\mzm_anima-000003-state" *> 'C:\lora训练炉\.collab\tmp\bswap_test\log_resume.log'

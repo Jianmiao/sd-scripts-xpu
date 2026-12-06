@@ -1,0 +1,22 @@
+# XPU 专用依赖（torch 需单独装）
+--extra-index-url https://download.pytorch.org/whl/xpu
+torch==2.13.0+xpu
+torchvision
+accelerate>=1.6.0
+transformers==4.54.1
+diffusers==0.32.1
+safetensors==0.4.5
+ftfy==6.3.1
+Pillow
+opencv-python==4.10.0.84
+einops==0.7.0
+lion-pytorch==0.2.3
+schedulefree==1.4
+pytorch-optimizer==3.9.0
+prodigy-plus-schedule-free==1.9.2
+prodigyopt==1.1.2
+tensorboard
+toml==0.10.2
+voluptuous==0.15.2
+onnxruntime==1.17.1
+pandas

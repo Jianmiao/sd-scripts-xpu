@@ -1,0 +1,200 @@
+Looking in indexes: https://download.pytorch.org/whl/xpu
+Collecting torch==2.14.1+xpu
+  Obtaining dependency information for torch==2.14.1+xpu from https://download-r2.pytorch.org/whl/xpu/torch-2.14.1%2Bxpu-cp310-cp310-win_amd64.whl.metadata
+  Using cached https://download-r2.pytorch.org/whl/xpu/torch-2.14.1%2Bxpu-cp310-cp310-win_amd64.whl.metadata (39 kB)
+Collecting torchvision==0.29.2+xpu
+  Obtaining dependency information for torchvision==0.29.2+xpu from https://download-r2.pytorch.org/whl/xpu/torchvision-0.29.2%2Bxpu-py3-none-win_amd64.whl.metadata
+  Downloading https://download-r2.pytorch.org/whl/xpu/torchvision-0.29.2%2Bxpu-py3-none-win_amd64.whl.metadata (5.8 kB)
+Requirement already satisfied: setuptools>=77.0.3 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (84.2.1)
+Collecting intel-pti==1.0.1
+  Obtaining dependency information for intel-pti==1.0.1 from https://files.pythonhosted.org/packages/3a/29/9c8bcb52a74c7eece746770b74dd978e3f3dec70748185ad35572065f85e/intel_pti-1.0.1-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_pti-1.0.1-py2.py3-none-win_amd64.whl.metadata (952 bytes)
+Requirement already satisfied: tcmlib==1.5.0 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (1.5.0)
+Collecting mkl==2026.1.0
+  Obtaining dependency information for mkl==2026.1.0 from https://files.pythonhosted.org/packages/d6/bd/e35bd5477278c91b0f5d4733b13009d183c284d636d68c649204858c207a/mkl-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading mkl-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Requirement already satisfied: filelock in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (4.1.0)
+Collecting intel-sycl-rt==2026.1.0
+  Obtaining dependency information for intel-sycl-rt==2026.1.0 from https://files.pythonhosted.org/packages/c8/0a/e39270bde66bedc4aa68fb0f9cd23f7e251d007cf1a6552441475b4cc890/intel_sycl_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_sycl_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.6 kB)
+Collecting onemkl-sycl-lapack==2026.1.0
+  Obtaining dependency information for onemkl-sycl-lapack==2026.1.0 from https://files.pythonhosted.org/packages/1f/d1/46baabeb2e855d840dfb10e92a86f8a47299ee64f9325f7635bc8265d7a9/onemkl_sycl_lapack-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_sycl_lapack-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Collecting intel-cmplr-lib-rt==2026.1.0
+  Obtaining dependency information for intel-cmplr-lib-rt==2026.1.0 from https://files.pythonhosted.org/packages/e8/a5/f5a2b1bcf943067ee1e073b5f478d719f662b78d19ec436b357cc82a7116/intel_cmplr_lib_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_cmplr_lib_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.2 kB)
+Collecting intel-openmp==2026.1.0
+  Obtaining dependency information for intel-openmp==2026.1.0 from https://files.pythonhosted.org/packages/6e/cc/b4cb4ed4a1cca9dcc63cec93f7813ef3840f37d8bd30c06b8013948edc00/intel_openmp-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_openmp-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.3 kB)
+Collecting onemkl-sycl-rng==2026.1.0
+  Obtaining dependency information for onemkl-sycl-rng==2026.1.0 from https://files.pythonhosted.org/packages/26/b5/bbbb459df6cfba8d4f9f034ec21478eef820c7377e3de46e4ac954ca21f8/onemkl_sycl_rng-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_sycl_rng-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Collecting intel-opencl-rt==2026.1.0
+  Obtaining dependency information for intel-opencl-rt==2026.1.0 from https://files.pythonhosted.org/packages/b4/8f/574738fd8f384c635f50a3f78e5f47763020486960ac83564a954b82bec7/intel_opencl_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_opencl_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.2 kB)
+Collecting onemkl-sycl-dft==2026.1.0
+  Obtaining dependency information for onemkl-sycl-dft==2026.1.0 from https://files.pythonhosted.org/packages/01/af/ea8b355642e61c0176d033f873917c707ff8fb7d8a66c51ef0c4ecd94cf9/onemkl_sycl_dft-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_sycl_dft-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Requirement already satisfied: triton-xpu~=3.8.0 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (3.8.0)
+Requirement already satisfied: typing-extensions>=4.10.0 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (4.16.0)
+Collecting onemkl-license==2026.1.0
+  Obtaining dependency information for onemkl-license==2026.1.0 from https://files.pythonhosted.org/packages/66/0d/82581d2048b5a01f3145fa48cc9c461f34443499420dcdaa6ecbb444ce4d/onemkl_license-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_license-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.7 kB)
+Collecting onemkl-sycl-blas==2026.1.0
+  Obtaining dependency information for onemkl-sycl-blas==2026.1.0 from https://files.pythonhosted.org/packages/6b/f9/c39f81e686db4be90cb79e14ca5298772c8584de8afb5518aa2dd75abb6d/onemkl_sycl_blas-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_sycl_blas-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Collecting tbb==2023.1.0
+  Obtaining dependency information for tbb==2023.1.0 from https://files.pythonhosted.org/packages/ac/ff/168d3498762069b0cd2dff20ab34d53fa48a0a35ffd1965cf456c603f292/tbb-2023.1.0-py3-none-win_amd64.whl.metadata
+  Downloading tbb-2023.1.0-py3-none-win_amd64.whl.metadata (1.1 kB)
+Requirement already satisfied: jinja2 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (3.1.6)
+Requirement already satisfied: sympy>=1.13.3 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (1.14.0)
+Collecting dpcpp-cpp-rt==2026.1.0
+  Obtaining dependency information for dpcpp-cpp-rt==2026.1.0 from https://files.pythonhosted.org/packages/2a/30/0cabcb462472ec50bdb4f3feaa312640a7831d97df73bf789d9eff507eca/dpcpp_cpp_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading dpcpp_cpp_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.3 kB)
+Requirement already satisfied: networkx>=2.5.1 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (3.4.2)
+Requirement already satisfied: umf==1.1.0 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (1.1.0)
+Collecting intel-cmplr-lic-rt==2026.1.0
+  Obtaining dependency information for intel-cmplr-lic-rt==2026.1.0 from https://files.pythonhosted.org/packages/49/b2/02def0f52f055cb449631c43fc13761f8e11549dbb732dfe0586c7cf9bc5/intel_cmplr_lic_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_cmplr_lic_rt-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.2 kB)
+Collecting onemkl-sycl-sparse==2026.1.0
+  Obtaining dependency information for onemkl-sycl-sparse==2026.1.0 from https://files.pythonhosted.org/packages/10/f3/71110f3ab8566fd1e7e7fdf85ca01d0c75fcd18e0b1d705fcc7f470df752/onemkl_sycl_sparse-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading onemkl_sycl_sparse-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.8 kB)
+Requirement already satisfied: fsspec>=0.8.5 in e:\lora训练炉\venv\lib\site-packages (from torch==2.14.1+xpu) (2026.9.0)
+Collecting intel-cmplr-lib-ur==2026.1.0
+  Obtaining dependency information for intel-cmplr-lib-ur==2026.1.0 from https://files.pythonhosted.org/packages/c3/74/6f8bed53ec47a1159f3cd92de0ee4cbeb1eabb6d29accf97c5dc3983a9bb/intel_cmplr_lib_ur-2026.1.0-py2.py3-none-win_amd64.whl.metadata
+  Downloading intel_cmplr_lib_ur-2026.1.0-py2.py3-none-win_amd64.whl.metadata (1.3 kB)
+Requirement already satisfied: pillow!=8.3.*,>=5.3.0 in e:\lora训练炉\venv\lib\site-packages (from torchvision==0.29.2+xpu) (12.3.0)
+Requirement already satisfied: numpy in e:\lora训练炉\venv\lib\site-packages (from torchvision==0.29.2+xpu) (2.2.6)
+Requirement already satisfied: mpmath<1.4,>=1.1.0 in e:\lora训练炉\venv\lib\site-packages (from sympy>=1.13.3->torch==2.14.1+xpu) (1.3.0)
+Requirement already satisfied: pyelftools in e:\lora训练炉\venv\lib\site-packages (from triton-xpu~=3.8.0->torch==2.14.1+xpu) (0.33)
+Requirement already satisfied: MarkupSafe>=2.0 in e:\lora训练炉\venv\lib\site-packages (from jinja2->torch==2.14.1+xpu) (3.0.4)
+Using cached https://download-r2.pytorch.org/whl/xpu/torch-2.14.1%2Bxpu-cp310-cp310-win_amd64.whl (764.6 MB)
+Downloading https://download-r2.pytorch.org/whl/xpu/torchvision-0.29.2%2Bxpu-py3-none-win_amd64.whl (1.4 MB)
+   ---------------------------------------- 1.4/1.4 MB 6.3 MB/s eta 0:00:00
+Downloading dpcpp_cpp_rt-2026.1.0-py2.py3-none-win_amd64.whl (58 kB)
+   ---------------------------------------- 58.4/58.4 kB ? eta 0:00:00
+Downloading intel_cmplr_lib_rt-2026.1.0-py2.py3-none-win_amd64.whl (13.0 MB)
+   ---------------------------------------- 13.0/13.0 MB 15.9 MB/s eta 0:00:00
+Downloading intel_cmplr_lib_ur-2026.1.0-py2.py3-none-win_amd64.whl (1.3 MB)
+   ---------------------------------------- 1.3/1.3 MB 20.9 MB/s eta 0:00:00
+Downloading intel_cmplr_lic_rt-2026.1.0-py2.py3-none-win_amd64.whl (49 kB)
+   ---------------------------------------- 49.5/49.5 kB ? eta 0:00:00
+Downloading intel_opencl_rt-2026.1.0-py2.py3-none-win_amd64.whl (109.5 MB)
+   ---------------------------------------- 109.5/109.5 MB 5.2 MB/s eta 0:00:00
+Downloading intel_openmp-2026.1.0-py2.py3-none-win_amd64.whl (26.4 MB)
+   ---------------------------------------- 26.4/26.4 MB 11.9 MB/s eta 0:00:00
+Downloading intel_pti-1.0.1-py2.py3-none-win_amd64.whl (786 kB)
+   ---------------------------------------- 786.8/786.8 kB 4.1 MB/s eta 0:00:00
+Downloading intel_sycl_rt-2026.1.0-py2.py3-none-win_amd64.whl (58.0 MB)
+   ---------------------------------------- 58.0/58.0 MB 11.5 MB/s eta 0:00:00
+Downloading mkl-2026.1.0-py2.py3-none-win_amd64.whl (180.8 MB)
+   ---------------------------------------- 180.8/180.8 MB 6.5 MB/s eta 0:00:00
+Downloading onemkl_license-2026.1.0-py2.py3-none-win_amd64.whl (56 kB)
+   ---------------------------------------- 56.2/56.2 kB 3.1 MB/s eta 0:00:00
+Downloading onemkl_sycl_blas-2026.1.0-py2.py3-none-win_amd64.whl (15.9 MB)
+   ---------------------------------------- 15.9/15.9 MB 20.4 MB/s eta 0:00:00
+Downloading onemkl_sycl_dft-2026.1.0-py2.py3-none-win_amd64.whl (6.0 MB)
+   ---------------------------------------- 6.0/6.0 MB 13.6 MB/s eta 0:00:00
+Downloading onemkl_sycl_lapack-2026.1.0-py2.py3-none-win_amd64.whl (6.5 MB)
+   ---------------------------------------- 6.5/6.5 MB 17.9 MB/s eta 0:00:00
+Downloading onemkl_sycl_rng-2026.1.0-py2.py3-none-win_amd64.whl (15.6 MB)
+   ---------------------------------------- 15.6/15.6 MB 11.9 MB/s eta 0:00:00
+Downloading onemkl_sycl_sparse-2026.1.0-py2.py3-none-win_amd64.whl (16.4 MB)
+   ---------------------------------------- 16.4/16.4 MB 18.2 MB/s eta 0:00:00
+Downloading tbb-2023.1.0-py3-none-win_amd64.whl (428 kB)
+   ---------------------------------------- 428.5/428.5 kB 4.4 MB/s eta 0:00:00
+Using cached https://download-r2.pytorch.org/whl/xpu/torch-2.14.1%2Bxpu-cp310-cp310-win_amd64.whl (764.6 MB)
+Using cached https://download-r2.pytorch.org/whl/xpu/torchvision-0.29.2%2Bxpu-py3-none-win_amd64.whl (1.4 MB)
+Using cached dpcpp_cpp_rt-2026.1.0-py2.py3-none-win_amd64.whl (58 kB)
+Using cached intel_cmplr_lib_rt-2026.1.0-py2.py3-none-win_amd64.whl (13.0 MB)
+Using cached intel_cmplr_lib_ur-2026.1.0-py2.py3-none-win_amd64.whl (1.3 MB)
+Using cached intel_cmplr_lic_rt-2026.1.0-py2.py3-none-win_amd64.whl (49 kB)
+Using cached intel_opencl_rt-2026.1.0-py2.py3-none-win_amd64.whl (109.5 MB)
+Using cached intel_openmp-2026.1.0-py2.py3-none-win_amd64.whl (26.4 MB)
+Using cached intel_pti-1.0.1-py2.py3-none-win_amd64.whl (786 kB)
+Using cached intel_sycl_rt-2026.1.0-py2.py3-none-win_amd64.whl (58.0 MB)
+Using cached mkl-2026.1.0-py2.py3-none-win_amd64.whl (180.8 MB)
+Using cached onemkl_license-2026.1.0-py2.py3-none-win_amd64.whl (56 kB)
+Using cached onemkl_sycl_blas-2026.1.0-py2.py3-none-win_amd64.whl (15.9 MB)
+Using cached onemkl_sycl_dft-2026.1.0-py2.py3-none-win_amd64.whl (6.0 MB)
+Using cached onemkl_sycl_lapack-2026.1.0-py2.py3-none-win_amd64.whl (6.5 MB)
+Using cached onemkl_sycl_rng-2026.1.0-py2.py3-none-win_amd64.whl (15.6 MB)
+Using cached onemkl_sycl_sparse-2026.1.0-py2.py3-none-win_amd64.whl (16.4 MB)
+Using cached tbb-2023.1.0-py3-none-win_amd64.whl (428 kB)
+Installing collected packages: onemkl-license, intel-pti, intel-cmplr-lic-rt, intel-cmplr-lib-rt, tbb, intel-opencl-rt, intel-cmplr-lib-ur, intel-sycl-rt, intel-openmp, mkl, dpcpp-cpp-rt, onemkl-sycl-rng, onemkl-sycl-dft, onemkl-sycl-blas, onemkl-sycl-sparse, onemkl-sycl-lapack, torch, torchvision
+  Attempting uninstall: onemkl-license
+    Found existing installation: onemkl-license 2026.0.0
+    Uninstalling onemkl-license-2026.0.0:
+      Successfully uninstalled onemkl-license-2026.0.0
+  Attempting uninstall: intel-pti
+    Found existing installation: intel-pti 0.17.0
+    Uninstalling intel-pti-0.17.0:
+      Successfully uninstalled intel-pti-0.17.0
+  Attempting uninstall: intel-cmplr-lic-rt
+    Found existing installation: intel-cmplr-lic-rt 2026.0.0
+    Uninstalling intel-cmplr-lic-rt-2026.0.0:
+      Successfully uninstalled intel-cmplr-lic-rt-2026.0.0
+  Attempting uninstall: intel-cmplr-lib-rt
+    Found existing installation: intel-cmplr-lib-rt 2026.0.0
+    Uninstalling intel-cmplr-lib-rt-2026.0.0:
+      Successfully uninstalled intel-cmplr-lib-rt-2026.0.0
+  Attempting uninstall: tbb
+    Found existing installation: tbb 2023.0.0
+    Uninstalling tbb-2023.0.0:
+      Successfully uninstalled tbb-2023.0.0
+  Attempting uninstall: intel-opencl-rt
+    Found existing installation: intel-opencl-rt 2026.0.0
+    Uninstalling intel-opencl-rt-2026.0.0:
+      Successfully uninstalled intel-opencl-rt-2026.0.0
+  Attempting uninstall: intel-cmplr-lib-ur
+    Found existing installation: intel-cmplr-lib-ur 2026.0.0
+    Uninstalling intel-cmplr-lib-ur-2026.0.0:
+      Successfully uninstalled intel-cmplr-lib-ur-2026.0.0
+  Attempting uninstall: intel-sycl-rt
+    Found existing installation: intel-sycl-rt 2026.0.0
+    Uninstalling intel-sycl-rt-2026.0.0:
+      Successfully uninstalled intel-sycl-rt-2026.0.0
+  Attempting uninstall: intel-openmp
+    Found existing installation: intel-openmp 2026.0.0
+    Uninstalling intel-openmp-2026.0.0:
+      Successfully uninstalled intel-openmp-2026.0.0
+  Attempting uninstall: mkl
+    Found existing installation: mkl 2026.0.0
+    Uninstalling mkl-2026.0.0:
+      Successfully uninstalled mkl-2026.0.0
+  Attempting uninstall: dpcpp-cpp-rt
+    Found existing installation: dpcpp-cpp-rt 2026.0.0
+    Uninstalling dpcpp-cpp-rt-2026.0.0:
+      Successfully uninstalled dpcpp-cpp-rt-2026.0.0
+  Attempting uninstall: onemkl-sycl-rng
+    Found existing installation: onemkl-sycl-rng 2026.0.0
+    Uninstalling onemkl-sycl-rng-2026.0.0:
+      Successfully uninstalled onemkl-sycl-rng-2026.0.0
+  Attempting uninstall: onemkl-sycl-dft
+    Found existing installation: onemkl-sycl-dft 2026.0.0
+    Uninstalling onemkl-sycl-dft-2026.0.0:
+      Successfully uninstalled onemkl-sycl-dft-2026.0.0
+  Attempting uninstall: onemkl-sycl-blas
+    Found existing installation: onemkl-sycl-blas 2026.0.0
+    Uninstalling onemkl-sycl-blas-2026.0.0:
+      Successfully uninstalled onemkl-sycl-blas-2026.0.0
+  Attempting uninstall: onemkl-sycl-sparse
+    Found existing installation: onemkl-sycl-sparse 2026.0.0
+    Uninstalling onemkl-sycl-sparse-2026.0.0:
+      Successfully uninstalled onemkl-sycl-sparse-2026.0.0
+  Attempting uninstall: onemkl-sycl-lapack
+    Found existing installation: onemkl-sycl-lapack 2026.0.0
+    Uninstalling onemkl-sycl-lapack-2026.0.0:
+      Successfully uninstalled onemkl-sycl-lapack-2026.0.0
+  Attempting uninstall: torch
+    Found existing installation: torch 2.13.0+xpu
+    Uninstalling torch-2.13.0+xpu:
+      Successfully uninstalled torch-2.13.0+xpu
+  Attempting uninstall: torchvision
+    Found existing installation: torchvision 0.28.0+xpu
+    Uninstalling torchvision-0.28.0+xpu:
+      Successfully uninstalled torchvision-0.28.0+xpu
+Successfully installed dpcpp-cpp-rt-2026.1.0 intel-cmplr-lib-rt-2026.1.0 intel-cmplr-lib-ur-2026.1.0 intel-cmplr-lic-rt-2026.1.0 intel-opencl-rt-2026.1.0 intel-openmp-2026.1.0 intel-pti-1.0.1 intel-sycl-rt-2026.1.0 mkl-2026.1.0 onemkl-license-2026.1.0 onemkl-sycl-blas-2026.1.0 onemkl-sycl-dft-2026.1.0 onemkl-sycl-lapack-2026.1.0 onemkl-sycl-rng-2026.1.0 onemkl-sycl-sparse-2026.1.0 tbb-2023.1.0 torch-2.14.1+xpu torchvision-0.29.2+xpu
+
+[notice] A new release of pip is available: 23.0.1 -> 26.3
+[notice] To update, run: E:\lora训练炉\venv\Scripts\python.exe -m pip install --upgrade pip

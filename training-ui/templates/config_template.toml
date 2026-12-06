@@ -1,0 +1,45 @@
+# Anima LoRA Training Configuration Template
+# Model paths are loaded from Global Settings automatically.
+
+[training_arguments]
+output_name = "my_anima_lora"
+save_model_as = "safetensors"
+max_train_epochs = 15
+save_every_n_epochs = 1
+# 每轮随 LoRA 同步保存完整可续训 state（优化器/调度器/RNG）；不设 save_last_n_epochs_state = 全部保留旧轮 state
+save_state = true
+# 训练结束再存一份 last state 兜底
+save_state_on_train_end = true
+log_with = "tensorboard"
+learning_rate = 1e-4
+text_encoder_lr = 5e-5
+# 8bit 已验证可用（bitsandbytes XPU 后端）；显存吃紧时保持 8bit，出问题换回 "AdamW"
+optimizer_type = "AdamW8bit"
+optimizer_args = [ "weight_decay=0.01",]
+lr_scheduler = "cosine"
+lr_warmup_steps = 0
+mixed_precision = "bf16"
+gradient_checkpointing = true
+gradient_accumulation_steps = 1
+# 分块注意力：XPU 上必开（走 library/xpu_flash_attention.py），CUDA 上走原生 flash-attn。
+# 1536×1536 实测：SDPA 首步就爆 16GB、34.6 s/it；开了这个 8.6–9.0 s/it，约 3.5 倍。
+# 只有序列很短（≤1024²）且显存富裕时 SDPA 才略占优，别把它当默认。
+flash_attn = true
+torch_compile = false
+max_data_loader_n_workers = 4
+persistent_data_loader_workers = true
+seed = 42
+cache_latents_to_disk = true
+cache_text_encoder_outputs_to_disk = true
+sample_every_n_epochs = 1
+
+[network_arguments]
+network_module = "networks.lora_anima"
+network_dim = 16
+network_alpha = 16
+network_train_unet_only = true
+
+[anima_arguments]
+timestep_sample_method = "logit_normal"
+discrete_flow_shift = 3.0
+weighting_scheme = "logit_normal"

@@ -1,0 +1,39 @@
+model_type = "sdxl"
+gpu_ids = "0"
+
+[model_arguments]
+pretrained_model_name_or_path = "C:/lora训练炉/Illustrious-XL-v2.0.safetensors"
+
+[training_arguments]
+output_name = "lengche_sdxl"
+save_model_as = "safetensors"
+save_precision = "bf16"
+mixed_precision = "bf16"
+max_train_epochs = 50
+save_every_n_steps = 200
+save_last_n_steps_state = 1
+save_state = true
+save_last_n_epochs_state = 1
+save_state_on_train_end = false
+log_with = "tensorboard"
+learning_rate = 1e-4
+optimizer_type = "AdamW"
+optimizer_args = [ "weight_decay=0.01" ]
+lr_scheduler = "cosine"
+lr_warmup_steps = 0
+gradient_checkpointing = true
+gradient_accumulation_steps = 1
+max_data_loader_n_workers = 4
+persistent_data_loader_workers = true
+seed = 42
+cache_latents_to_disk = true
+cache_text_encoder_outputs_to_disk = true
+flash_attn = false
+clip_skip = 2
+
+[network_arguments]
+network_module = "networks.lora"
+network_dim = 16
+network_alpha = 16
+network_train_unet_only = true
+auto_resume_last_state = true

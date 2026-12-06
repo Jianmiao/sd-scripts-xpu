@@ -1,0 +1,45 @@
+[model_arguments]
+pretrained_model_name_or_path = "C:/lora训练炉/Illustrious-XL-v2.0.safetensors"
+
+[dataset_arguments]
+dataset_config = "C:\\lora训练炉\\training-ui\\jobs\\夜哀乐\\dataset.toml"
+cache_latents = false
+cache_latents_to_disk = true
+cache_text_encoder_outputs = true
+cache_text_encoder_outputs_to_disk = true
+
+[training_arguments]
+output_dir = "C:\\lora训练炉\\training-ui\\jobs\\夜哀乐\\output"
+output_name = "夜哀乐SDXL_V1"
+save_model_as = "safetensors"
+save_precision = "bf16"
+mixed_precision = "bf16"
+gradient_checkpointing = true
+sdpa = true
+xformers = false
+mem_eff_attn = false
+optimizer_type = "AdamW"
+learning_rate = 0.0001
+lr_scheduler = "cosine"
+lr_warmup_steps = 0
+max_grad_norm = 1
+max_data_loader_n_workers = 1
+persistent_data_loader_workers = false
+tokenizer_cache_dir = "C:\\lora训练炉\\tokenizer_cache"
+optimizer_args = [ "weight_decay=0.01" ]
+max_train_epochs = 15
+save_state = true
+save_last_n_epochs_state = 1
+save_last_n_steps_state = 1
+save_every_n_steps = 200
+seed = 42
+clip_skip = 2
+log_with = "tensorboard"
+logging_dir = "C:\\lora训练炉\\training-ui\\jobs\\夜哀乐\\logs"
+
+[network_arguments]
+network_module = "networks.lora"
+network_dim = 32
+network_alpha = 16
+network_train_unet_only = true
+auto_resume_last_state = true

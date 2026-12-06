@@ -1,0 +1,36 @@
+# 墨中梦 SDXL 链路冒烟配置：仅跑 2 步验证底模加载/数据加载/XPU 前反传/保存，不中途出图
+[model_arguments]
+pretrained_model_name_or_path = "H:/Stablediffusion模型/stablediffusion/illustriousXL_v01.safetensors"
+
+[dataset_arguments]
+dataset_config = "E:/anima lora训练炉/datasets/mydataset/dataset_mzm_sdxl.toml"
+cache_latents = true
+cache_latents_to_disk = true
+cache_text_encoder_outputs = false
+
+[training_arguments]
+output_dir = "E:/anima lora训练炉/output/mzm_sdxl_smoke"
+output_name = "mzm_sdxl_smoke"
+save_model_as = "safetensors"
+save_precision = "bf16"
+max_train_steps = 2
+mixed_precision = "bf16"
+gradient_checkpointing = true
+sdpa = true
+xformers = false
+mem_eff_attn = false
+optimizer_type = "AdamW8bit"
+learning_rate = 1e-4
+lr_scheduler = "constant"
+lr_warmup_steps = 0
+max_grad_norm = 1.0
+max_data_loader_n_workers = 0
+persistent_data_loader_workers = false
+seed = 42022
+step_profile = true
+
+[network_arguments]
+network_module = "networks.lora"
+network_dim = 16
+network_alpha = 16
+network_train_unet_only = true

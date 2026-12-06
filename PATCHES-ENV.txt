@@ -1,0 +1,43 @@
+# 对 venv 里第三方包做过的修改（升级/重装后需要重打）
+
+## 2026-11-20 torch._inductor.codegen.xpu.compile_utils.py —— 无效，建议回滚
+## 2026-11-20 torch/_inductor/codecache.py —— 无效，建议回滚
+
+这两处是为修 torch.compile 的 SPIR-V 报错改的：
+
+  InvalidModule: Invalid SPIR-V module: input SPIR-V module uses extension
+  'SPV_KHR_bfloat16' which were disabled by --spirv-ext option
+
+改法是在 spirv-ext 白名单末尾追加 +SPV_KHR_bfloat16。
+实测无效：改完并清缓存、重试三次，报错完全一样。
+
+原因：这个白名单最终由 triton 的原生库 libtriton.pyd 内部处理
+（该二进制里同时有 SPV_KHR_bfloat16 字符串和 spirv-ext option 报错文本），
+Python 层改不到。需要 triton-xpu 上游修复。
+
+### 影响
+- 目前没开 torch_compile，所以这两处改动不影响正常训练。
+- 建议保持原样即可；如要恢复干净，把追加的 ,+SPV_KHR_bfloat16 删掉。
+
+### 在 libtriton.pyd 里核实过的事实
+SPV_KHR_bfloat16 问题已在 2026-11-21 升级 triton-xpu 3.8.0 后解决（见下方升级事件）。
+
+## 2026-11-21 triton-xpu 3.7.2 → 3.8.0（Lead 亲手操作，全程可回滚）
+
+- 动机：尝试修复 tl.dot 慢 37 倍的问题（用户批准的自修上游任务）
+- 过程：官方 pytorch-triton-xpu Windows wheel 最高 3.5.0/3.6.0-nightly，在本机均不可用
+  （find_sycl 断言 / init_devices 访问违例，配 intel-sycl-rt 2025.x 也一样）；PyPI 上本地在用的
+  triton-xpu 3.7.2 已被作者下架（只剩 0.0.2 占位包）。最终从 F:\gpt-anime-denoise\.venv
+  （torch 2.14.1 配套，同为 Python 3.10.11）整目录拷贝 triton/ + triton_xpu-3.8.0.dist-info/
+  到本 venv，回归全过（_test_fa2.py 含 bf16 全过、test_fused_ops.py ALL PASS、torch.xpu True）
+- 收益：bf16 的 tl.dot/编译可用（SPV_KHR_bfloat16 白名单问题在新版已修）；tl.dot 性能不变
+  （59.85ms vs torch 1.56ms @1024³——见 benchmarks/进化日志.md，硬件无 DPAS/XMX，无法再快）
+- ⚠️ torch 2.13.0+xpu 钉死 intel-sycl-rt==2026.0.0（torch-2.13.0+xpu.dist-info/METADATA）。
+  任何 intel-sycl-rt / intel-cmplr-lib-* 降级都会让 torch.xpu 设备发现直接失效（实测）。
+  恢复命令：pip install intel-sycl-rt==2026.0.0 intel-cmplr-lib-rt==2026.0.0
+  intel-cmplr-lib-ur==2026.0.0 intel-cmplr-lic-rt==2026.0.0
+- ⚠️ triton 首次编译（driver.c JIT）需要 MSVC：用 benchmarks/run_with_msvc.bat
+  （vcvars64 + CC/CXX=cl.EXE，.EXE 大写后缀才能命中 build.py 的 MSVC 参数分支）。
+  默认缓存 ~/.triton/cache 已预热，普通运行无需 CC；升级 triton 或清缓存后需再用 bat 预热。
+- ⚠️ 所有 TRITON_* 环境变量值必须纯 ASCII：Git Bash→Windows 进程边界把非 ASCII 值转成 GBK
+  字节，triton knobs.py 严格 UTF-8 解码直接崩（UnicodeDecodeError byte 0xc1）。
