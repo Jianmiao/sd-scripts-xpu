@@ -18,13 +18,13 @@ Linux + oneAPI 理论上同样可用，但本仓库的参数是在 Windows 上�
 
 ## 关键优化与实测数据
 
-### 1. DataLoader worker 只能开 1
+### 1. DataLoader worker：4 个 + persistent 最快
 
 SDXL 1536² / batch 1，同一轮训练里的整轮平均步时：
 
 | 配置 | 实测 s/it |
 |---|---|
-| **`flash_attn=true` + `workers=4` + `persistent=true`** | **8.32**（banai1145：1145 张预缩 1536²、9160 步整轮平均）；8.42–8.56（空调 1536² 当前值） |
+| **`flash_attn=true` + `workers=4` + `persistent=true`** | **8.32**（banai1145：1145 张预缩 1536²、9160 步整轮平均）；**8.16**（空调 1536²、780 步整轮） |
 | `sdpa=true` + `workers=1`（旧结论） | 9.24–9.28；同轮 workers 2 / 6 / 8 反而 11.6 / 13.6 / 14.8 |
 | `sdpa=true` + 1536² 显存溢出 | 34.6–40.5，专用显存打满 + 共享显存被撑到 16GB |
 
@@ -155,7 +155,7 @@ docs → 交接文档.md、优化实测报告.md、README-XPU-适配说明.md、
 - 只验证过 Windows + Arc A770；其他 XPU 型号需要自行复测显存水位。
 - 多卡并行在 XPU 上收益极低，建议单卡串行队列（`scripts/queue_sdxl3.ps1` 是现成实现，带失败重试与断点续训）。
 - `max_train_steps` 在本版 trainer 里会被 epoch 推导覆盖，训练轮数请用 `max_train_epochs` 控制。
-- 2GB 级的预装环境包不适合放 Git 仓库，按上面的安装步骤重建即可。
+- 预装环境包不放在 Git 仓库里，走 Release 单资产分发（当前 1.43 GB，GitHub 单文件上限 2 GB）；想要更轻就按上面的安装步骤重建。
 
 ## 许可
 
