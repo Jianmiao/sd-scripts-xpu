@@ -73,7 +73,18 @@ python anima_train_network.py --config_file config_anima.toml --unsloth_offload_
 
 数据集模板的两个默认值也很关键：`resolution=[1536,1536]`、`caption_dropout_rate=0`。后者是为了不触发 `cache_text_encoder_outputs_to_disk` 的兼容断言（有 caption_dropout / shuffle_caption 时缓存会被强制关掉，白丢一份缓存）。
 
-## 安装
+## 下载整合包（推荐）
+
+不想自己配环境，直接用 Releases 里的开箱即用包：
+
+**[lora_trainer_XPU_torch2.13_20261207_slim.7z](https://github.com/Jianmiao/sd-scripts-xpu/releases/download/v20261207/lora_trainer_XPU_torch2.13_20261207_slim.7z)** · 1,536,905,893 B（1.43 GiB）
+
+- SHA256 `21EB90911613D08057A1E3E7C67D05D1A268948A0220DF7277DAF4AB8FD4EA00`（GitHub 资源摘要同值，可直接核对）
+- 解压约 4.2 GB / 33,800 文件，内含 venv（torch 2.13.0+xpu / triton 3.7.2，自检 `xpu True`）、sd-scripts 源码、训练 UI（`localhost:3000`）、WD14 打标模型、Anima / SDXL 两套默认配置模板
+- 已剔除 1.64 GB 调试符号（`libtriton.ilk`/`.pdb`、`libproton.*` 等），运行时不需要；体积从 2.17 GB 压到 1.43 GB
+- 用 7-Zip 解压到非系统盘，先跑一次「首次安装.bat」，再启动训练 UI
+
+## 安装（手动）
 
 ```bash
 git clone https://github.com/Jianmiao/sd-scripts-xpu.git
