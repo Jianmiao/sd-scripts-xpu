@@ -1,61 +1,57 @@
 # ============================================================================
-# 墨中梦 SDXL LoRA 正式训练配置 —— 偏稳路线
-# 数据 236 张 / repeat 3 / 3 epoch ≈ 2124 步；每 200 步存一档权重+state，训练中不出评测图
+# SDXL LoRA 默认训练配置 —— 基准：banai1145（1145 张预缩 1536²、9160 步）
+# 实测：全程 8.32 秒/步、avr_loss 0.0839（Arc A770 16GB 单卡）
 # 用法: PYTHONUTF8=1 venv/Scripts/python.exe sdxl_train_network.py --config_file mzm_sdxl.toml
 #
 # XPU 已验证约束（本机）:
-#   mixed_precision = "bf16"  —— fp16 全程 NaN，唯一可靠精度
-#   sdpa = true               —— 无 xformers/flash-attn，走原生 SDPA
-#   禁 torch.compile；train_unet_only 时 cache_text_encoder_outputs 必须为 false
+#   mixed_precision = "bf16" —— fp16 全程 NaN，唯一可靠精度
+#   flash_attn = true、sdpa = false —— 走 library/xpu_flash_attention.py 分块注意力
+#       1536² 下 SDPA 首步就把 16GB 撑爆，换页后 34.6–40.5 s/it；flash 路径 8.3–9.0 s/it
+#   禁 torch.compile（Windows pass_fds / triton 参数上限）
+#   network_train_unet_only + cache_text_encoder_outputs_to_disk 时，数据集不能开
+#       caption_dropout / shuffle_caption / token_warmup，否则缓存会被强制关掉
 # ============================================================================
 
 [model_arguments]
-pretrained_model_name_or_path = "H:/Stablediffusion模型/stablediffusion/illustriousXL_v01.safetensors"
+pretrained_model_name_or_path = "path/to/illustriousXL_v2.0.safetensors"
 
 [dataset_arguments]
-dataset_config = "E:/anima lora训练炉/datasets/mydataset/dataset_mzm_sdxl.toml"
-cache_latents = true
+dataset_config = "path/to/dataset.toml"
 cache_latents_to_disk = true
-cache_text_encoder_outputs = false
+cache_text_encoder_outputs_to_disk = true
+# 上面这行依赖 network_train_unet_only = true；数据集侧保持 caption_dropout_rate = 0
 
 [training_arguments]
-output_dir = "E:/anima lora训练炉/output/mzm_sdxl"
-output_name = "墨中梦SDXL"
+output_dir = "./output/my_sdxl_lora"
+output_name = "my_sdxl_lora"
 save_model_as = "safetensors"
 save_precision = "bf16"
-# repeat 3 × 236 张 × 3 epoch ≈ 2124 步
-max_train_epochs = 3
-# 每 200 步存一档（全程保留，不开 save_last_n 自动删旧档）
+max_train_epochs = 8
+# 每 200 步存一档权重 + state；按数据集规模自行换算总步数
 save_every_n_steps = 200
-# 随每档保存完整训练状态（优化器/step/lr/rng，可 --resume 断点续训）；训练结束另存终态 state
 save_state = true
-# 训练结束再存一份 last state 兜底
 save_state_on_train_end = true
-# 不设 save_last_n_steps_state / save_last_n_steps：每 200 步的 state 目录全部保留，不自动删旧档
-# 训练中不中途出评测图（全速训练）；评测图等训练结束后用最终权重手动跑
-# sample_every_n_steps 设 0 即关闭中途采样；sample_at_first=false 重启后不再出 step0 基线
-sample_every_n_steps = 0
-sample_at_first = false
-sample_prompts = "E:/anima lora训练炉/datasets/mydataset/sample_prompts_mzm_sdxl.txt"
 mixed_precision = "bf16"
 gradient_checkpointing = true
-sdpa = true
-# 可选：flash_attn = true 且 sdpa = false（XPU 走 library/xpu_flash_attention.py 分块注意力；
-# 1024² 实测峰值约 8.6GB，比 SDPA 9.4GB 略省显存，速度约慢 6%）
+flash_attn = true
+sdpa = false
 xformers = false
 mem_eff_attn = false
-optimizer_type = "AdamW8bit"
+optimizer_type = "AdamW"
+optimizer_args = [ "weight_decay=0.01",]
 learning_rate = 1e-4
-lr_scheduler = "constant"
+lr_scheduler = "constant_with_warmup"
 lr_warmup_steps = 0
 max_grad_norm = 1.0
-max_data_loader_n_workers = 0
-persistent_data_loader_workers = false
-seed = 42022
-step_profile = true
+max_data_loader_n_workers = 4
+persistent_data_loader_workers = true
+seed = 42
+clip_skip = 2
 
 [network_arguments]
 network_module = "networks.lora"
 network_dim = 16
 network_alpha = 16
 network_train_unet_only = true
+
+# 断点续训：resume = "./output/my_sdxl_lora-step00000200-state"

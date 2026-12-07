@@ -20,16 +20,15 @@ Linux + oneAPI 理论上同样可用，但本仓库的参数是在 Windows 上�
 
 ### 1. DataLoader worker 只能开 1
 
-SDXL 1536² / batch 1 稳态步时：
+SDXL 1536² / batch 1，同一轮训练里的整轮平均步时：
 
-| max_data_loader_n_workers | s/it |
+| 配置 | 实测 s/it |
 |---|---|
-| **1** | **9.24 – 9.28** |
-| 2 | 11.6 |
-| 6 | 13.6 |
-| 8 | 14.8 |
+| **`flash_attn=true` + `workers=4` + `persistent=true`** | **8.32**（banai1145：1145 张预缩 1536²、9160 步整轮平均）；8.42–8.56（空调 1536² 当前值） |
+| `sdpa=true` + `workers=1`（旧结论） | 9.24–9.28；同轮 workers 2 / 6 / 8 反而 11.6 / 13.6 / 14.8 |
+| `sdpa=true` + 1536² 显存溢出 | 34.6–40.5，专用显存打满 + 共享显存被撑到 16GB |
 
-Windows 上多 worker 反而拖慢，配置里固定 `max_data_loader_n_workers = 1`。
+现在的默认是 **4 worker + persistent**。旧表（workers 越少越快）是在 SDPA 后端、显存换页的状态下量的，那时瓶颈根本不在算力；切到分块注意力后显存不再溢出，数据加载才重新变成可并行的部分。`workers=0`（主进程读）只在数据集极小、或机械盘随机读很慢时才偶尔更快，不要当默认。
 
 ### 2. `ANIMA_XPU_ATTN_GC=1`：注意力不缓存，反向重算
 
@@ -56,6 +55,24 @@ python anima_train_network.py --config_file config_anima.toml --unsloth_offload_
 | `--fp8_base` | Arc A770 没有 FP8 单元，不可用 |
 | `expandable_segments` | 24.3 s/it，明显更差 |
 
+## 默认配置（新建任务即继承）
+
+两套都是真机跑完整轮、可直接当基线用的配置：
+
+| | Anima（墨中梦，1888 步） | SDXL（banai1145，9160 步） |
+|---|---|---|
+| 模板文件 | `Anima_lora_configs.toml` | `mzm_sdxl.toml` |
+| 分辨率 | 1536² | 1536²（图片先进预缩目录，开 bucket 也行） |
+| 轮数 | 8 | 8（按数据集张数换算步数） |
+| 优化器 | AdamW + `weight_decay=0.01`、lr 1e-4 cosine | AdamW、lr 1e-4 `constant_with_warmup` |
+| 精度 | bf16 + `full_bf16` + `save_precision=bf16` | bf16 |
+| 网络 | dim16 / alpha16、`network_train_unet_only` | dim16–32、`network_train_unet_only` |
+| DataLoader | `workers=2` + `persistent=true` | `workers=4` + `persistent=true` |
+| 注意力 | `flash_attn=true` | `flash_attn=true`、`sdpa=false` |
+| 实测 | **8.98 s/step**、`avr_loss 0.0983` | **8.32 s/step**、`avr_loss 0.0839` |
+
+数据集模板的两个默认值也很关键：`resolution=[1536,1536]`、`caption_dropout_rate=0`。后者是为了不触发 `cache_text_encoder_outputs_to_disk` 的兼容断言（有 caption_dropout / shuffle_caption 时缓存会被强制关掉，白丢一份缓存）。
+
 ## 安装
 
 ```bash
@@ -78,7 +95,7 @@ SDXL LoRA：
 ```powershell
 $env:ZE_AFFINITY_MASK='1'
 accelerate launch --num_cpu_threads_per_process 1 --mixed_precision bf16 `
-  sdxl_train_network.py --config_file training-ui\jobs\月狐娘\_merged_config.toml
+  sdxl_train_network.py --config_file mzm_sdxl.toml
 ```
 
 Anima LoRA（含本仓库的关键开关）：
@@ -87,7 +104,7 @@ Anima LoRA（含本仓库的关键开关）：
 $env:ZE_AFFINITY_MASK='1'
 $env:ANIMA_XPU_ATTN_GC='1'
 accelerate launch --num_cpu_threads_per_process 1 --mixed_precision bf16 `
-  anima_train_network.py --config_file training-ui\jobs\墨中梦Anima\config_anima.toml `
+  anima_train_network.py --config_file Anima_lora_configs.toml `
   --unsloth_offload_checkpointing --resume "output\xxx-state"
 ```
 
@@ -115,7 +132,8 @@ networks/            LoRA / LoCon 网络定义
 anima_*.py           Anima 训练与推理
 sdxl_*.py            SDXL 训练与推理
 lumina_*.py          Lumina 训练
-training-ui/jobs/    各角色的配置模板（config / dataset / launch）
+Anima_lora_configs.toml  Anima 默认训练配置（墨中梦基准）
+mzm_sdxl.toml        SDXL 默认训练配置（banai1145 基准）
 scripts/             启动、队列、基准测试脚本（PowerShell）
 configs/             模型配置
 docs → 交接文档.md、优化实测报告.md、README-XPU-适配说明.md、fa2_xpu-说明.md
