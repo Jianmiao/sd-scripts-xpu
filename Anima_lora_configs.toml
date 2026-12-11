@@ -1,55 +1,44 @@
-# ============================================================================
-# Anima LoRA 默认训练配置 —— 基准：墨中梦（1536² / 8 轮 / 1888 步）
-# 实测：全程 8.98 秒/步、avr_loss 0.0983（Arc A770 16GB 单卡）
-# 用法: venv\Scripts\python.exe anima_train_network.py --config_file Anima_lora_configs.toml
-#
-# XPU 已验证约束:
-#   mixed_precision = "bf16" + full_bf16 —— fp16 会 NaN
-#   flash_attn = true —— 走 library/xpu_flash_attention.py 分块注意力；1536² 下 SDPA 会撑爆显存
-#   blocks_to_swap = 0 —— XPU 上 staging 缓冲反噬，不省显存还慢
-# ============================================================================
+# Anima LoRA Training Configuration
 
 [model_arguments]
-dit_path = "path/to/anima-base-v1.0.safetensors"
-qwen3_path = "path/to/qwen_3_06b_base.safetensors"
-vae_path = "path/to/qwen_image_vae.safetensors"
+dit_path = "/path/to/anima-preview.safetensors"
+qwen3_path = "/path/to/qwen_3_06b_base.safetensors"
+vae_path = "/path/to/qwen_image_vae.safetensors"
 
 [dataset_arguments]
-dataset_config = "path/to/dataset.toml"
+dataset_config = "/path/to/dataset.toml"
 cache_latents_to_disk = true
-cache_text_encoder_outputs_to_disk = true
+cache_text_encoder_outputs = true
+# train_data_dir is not needed when using dataset_config
+
 
 [training_arguments]
 output_dir = "./output/my_anima_lora"
 output_name = "my_anima_lora"
 save_model_as = "safetensors"
-save_precision = "bf16"
-max_train_epochs = 8
+max_train_epochs = 20
 save_every_n_epochs = 1
-# 每轮随 LoRA 同步保存可续训 state（优化器/调度器/RNG），训练结束再存一份 last state 兜底
-save_state = true
-save_last_n_epochs_state = 1
-save_state_on_train_end = true
-log_with = "tensorboard"
 logging_dir = "./output/my_anima_lora/logs"
-learning_rate = 1e-4
-optimizer_type = "AdamW"
-optimizer_args = [ "weight_decay=0.01",]
+log_with = "tensorboard"
+learning_rate = 5e-5
+text_encoder_lr = 5e-5
+optimizer_type = "AdamW8bit"
 lr_scheduler = "cosine"
-lr_warmup_steps = 0
+lr_warmup_steps = 100
 mixed_precision = "bf16"
-full_bf16 = true
-gradient_accumulation_steps = 1
-max_grad_norm = 1
 gradient_checkpointing = true
-flash_attn = true
-torch_compile = false
-lowram = false
-blocks_to_swap = 0
-max_data_loader_n_workers = 2
+flash_attn = false
+max_data_loader_n_workers = 4
 persistent_data_loader_workers = true
-seed = 42
-vae_batch_size = 1
+seed = 42022
+
+#[anima_arguments]
+timestep_sample_method = "logit_normal"
+discrete_flow_shift = 3.0
+
+[sample_arguments]
+sample_prompts = "./sample_prompts.txt"
+sample_every_n_epochs = 1
 
 [network_arguments]
 network_module = "networks.lora_anima"
@@ -57,11 +46,9 @@ network_dim = 16
 network_alpha = 16
 network_train_unet_only = true
 
-[anima_arguments]
-timestep_sample_method = "logit_normal"
-discrete_flow_shift = 3.0
+# To initialize from a LoRA checkpoint (start new training with these weights):
+# network_weights = "path\\to\\lora.safetensors"
 
-# 断点续训（指向保存出来的 state 目录）：
-# resume = "output/my_anima_lora-state"
-# 从已有 LoRA 权重起训：
-# network_weights = "path/to/lora.safetensors"
+# To resume training state (start from a saved state folder):
+# resume = "path\\to\\saved_state_folder"
+

@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoRA 训练工作台</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script>
+        // FAST LOAD: Apply theme/background before rendering body to prevent flicker
+        (function () {
+            const t = localStorage.getItem('ui_theme');
+            if (t) document.documentElement.setAttribute('data-theme', t);
+
+            const b = localStorage.getItem('ui_background');
+            if (b) {
+                try {
+                    const cfg = JSON.parse(b);
+                    if (cfg.url && cfg.url !== 'none' && cfg.url !== '') {
+                        const r = document.documentElement;
+                        r.style.setProperty('--bg-dim', cfg.dim / 100);
+                        r.style.setProperty('--bg-brightness', cfg.brightness / 100);
+                        r.style.setProperty('--bg-blur', cfg.blur + 'px');
+                        r.style.setProperty('--text-shadow-size', cfg.textShadow + 'px');
+
+                        const s = document.createElement('style');
+                        s.id = 'early-bg';
+                        const safeUrl = cfg.url.replace(/['"\\()<>]/g, '');
+                        s.innerHTML = `.app { background-image: url('${safeUrl}') !important; background-position: ${cfg.position} !important; } .app::before { display: block !important; }`;
+                        document.head.appendChild(s);
+                    }
+                } catch (e) { }
+            }
+        })();
+        // Boot flag（仅样式相关）：任务列表「首现 stagger」只播一次，900ms 后标记完成
+        window.addEventListener('DOMContentLoaded', function () {
+            setTimeout(function () { document.documentElement.classList.add('booted'); }, 900);
+        });
+    </script>
+</head>
+
+<body>
+    <div class="app">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="header-title">
+                    <h1>任务</h1>
+                </div>
+                <button id="btn-new-job" class="btn btn-primary btn-sm">+ 新建</button>
+            </div>
+            <div id="job-list" class="job-list">
+                <!-- Jobs rendered here -->
+            </div>
+            <div class="sidebar-footer">
+                <button id="btn-global-settings" class="btn btn-ghost btn-block">全局设置</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div id="empty-state" class="empty-state">
+                <div class="empty-icon"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 15l4-4 4 4 5-6 5 6"/></svg></div>
+                <h2>未选择任务</h2>
+                <p>新建一个训练任务，或在左侧列表中选择一个</p>
+            </div>
+
+            <div id="job-editor" class="job-editor hidden">
+                <header class="editor-header">
+                    <div class="editor-header-row">
+                        <h2 id="job-title">任务名称</h2>
+                        <div class="editor-actions">
+                            <button id="btn-save" class="btn btn-success hidden">保存</button>
+                            <button id="btn-discard" class="btn btn-danger hidden">放弃</button>
+                            <button id="btn-clone" class="btn btn-secondary">克隆</button>
+                            <button id="btn-run" class="btn btn-primary">训练</button>
+                            <button id="btn-stop" class="btn btn-danger hidden">停止</button>
+                            <button id="btn-delete" class="btn btn-danger" title="删除">删除</button>
+                        </div>
+                    </div>
+                    <!-- 任务头部常驻模型身份：模型类型（可扩展枚举）+ 底模双通道（后端接线挂点，运行中锁定） -->
+                    <div class="model-bar" id="job-model-bar">
+                        <div class="model-field">
+                            <span class="model-field-label">模型类型</span>
+                            <div class="segmented" id="job-model-type">
+                                <label class="segmented-item"><input type="radio" name="model-type" id="job-model-type-anima" value="anima" checked><span>Anima</span></label>
+                                <label class="segmented-item"><input type="radio" name="model-type" id="job-model-type-sdxl" value="sdxl"><span>SDXL</span></label>
+                                <label class="segmented-item"><input type="radio" name="model-type" id="job-model-type-moss" value="moss"><span>MOSS</span></label>
+                            </div>
+                        </div>
+                        <!-- XPU-webui BEGIN: t-21 扩展需求①② —— 按模型类型显示对应路径字段组；
+                             Anima = DiT 底模 / 文本编码器(Qwen3) / VAE 三个可填字段（各配浏览）；
+                             SDXL = 底模下拉+浏览 + 可选文本编码器/VAE（留空 = 内嵌）。
+                             仅新增挂点，不删除/改名任何既有 id/class/name。 -->
+                        <div class="model-field model-field-grow" id="job-field-base">
+                            <span class="model-field-label">底模</span>
+                            <div class="model-field-controls">
+                                <select id="job-base-model" name="base-model">
+                                    <option value="">扫描后显示可用底模…</option>
+                                </select>
+                                <button type="button" id="btn-browse-base-model" class="btn btn-ghost btn-sm">浏览本地文件…</button>
+                            </div>
+                            <small class="model-field-hint" id="job-base-model-hint">模型类型与底模在训练运行中锁定，切换模型类型后底模候选随之更新。</small>
+                        </div>
+                        <div class="model-field model-field-grow" id="job-field-sdxl-extra">
+                            <span class="model-field-label">文本编码器 / VAE（可选）</span>
+                            <div class="model-field-controls">
+                                <input type="text" id="job-sdxl-te" name="sdxl-text-encoder" placeholder="留空 = 底模内嵌文本编码器">
+                                <button type="button" id="btn-browse-sdxl-te" class="btn btn-ghost btn-sm" title="浏览本地文件…">浏览</button>
+                                <input type="text" id="job-sdxl-vae" name="sdxl-vae" placeholder="留空 = 底模内嵌 VAE">
+                                <button type="button" id="btn-browse-sdxl-vae" class="btn btn-ghost btn-sm" title="浏览本地文件…">浏览</button>
+                            </div>
+                            <small class="model-field-hint" id="job-sdxl-extra-hint">VAE 填写后随训练传入；文本编码器仅做记忆（当前 SDXL LoRA 脚本从底模内嵌读取，不支持替换）。训练运行中锁定。</small>
+                        </div>
+                        <div class="model-field model-field-grow" id="job-field-anima-paths">
+                            <span class="model-field-label">DiT 底模 / 文本编码器（Qwen3）/ VAE</span>
+                            <div class="model-field-controls anima-paths-grid">
+                                <input type="text" id="job-anima-dit" name="anima-dit-path" placeholder="DiT 底模 .safetensors 路径">
+                                <button type="button" id="btn-browse-anima-dit" class="btn btn-ghost btn-sm" title="浏览本地文件…">浏览</button>
+                                <input type="text" id="job-anima-te" name="anima-te-path" placeholder="文本编码器 Qwen3 .safetensors 路径">
+                                <button type="button" id="btn-browse-anima-te" class="btn btn-ghost btn-sm" title="浏览本地文件…">浏览</button>
+                                <input type="text" id="job-anima-vae" name="anima-vae-path" placeholder="VAE .safetensors 路径">
+                                <button type="button" id="btn-browse-anima-vae" class="btn btn-ghost btn-sm" title="浏览本地文件…">浏览</button>
+                            </div>
+                            <small class="model-field-hint" id="job-anima-paths-hint">三项为必填，随任务保存并在训练时传入（不再隐式取全局设置）。训练运行中锁定。</small>
+                        </div>
+                        <div class="model-field model-field-grow hidden" id="job-field-moss-paths">
+                            <span class="model-field-label">MOSS-Image 权重目录（含 transformer / text_encoder / vae）</span>
+                            <div class="model-field-controls anima-paths-grid">
+                                <input type="text" id="job-moss-weights" name="moss-weights" placeholder="例如 H:\模型\MOSS-Image-Base（Diffusers 目录，权重不进整合包）">
+                                <select id="job-moss-cache" title="缓存模式">
+                                    <option value="offline">离线缓存</option>
+                                    <option value="online">在线现算</option>
+                                </select>
+                                <select id="job-moss-base-precision" title="冻结基座精度">
+                                    <option value="int8">int8 基座</option>
+                                    <option value="compute">bf16 基座</option>
+                                </select>
+                                <select id="job-moss-device" title="训练卡">
+                                    <option value="0">卡0</option>
+                                    <option value="1">卡1</option>
+                                </select>
+                                <input type="text" id="job-moss-max-tokens" value="512" placeholder="文本编码 token 上限" title="文本编码 token 上限（MOSS 文本编码器走 CPU，512 够常规标签用）">
+                                <input type="number" id="job-moss-save-every" value="200" min="0" title="每 N 步存一次存档（0 = 只存最终）" placeholder="存档间隔步数">
+                            </div>
+                            <small class="model-field-hint" id="job-moss-paths-hint">权重由用户自选目录，整合包不带模型；离线缓存首次训练前自动建立（latent 走显卡，文本编码走 CPU，一次建好后续复用）。MOSS 走独立 venv_moss 环境，与 SDXL/Anima 训练互不影响。</small>
+                        </div>
+                        <!-- XPU-webui END -->
+                    </div>
+                </header>
+
+                <!-- Tabs -->
+                <div class="tabs">
+                    <button class="tab active" data-tab="training">训练</button>
+                    <button class="tab" data-tab="dataset">数据集</button>
+                    <button class="tab" data-tab="caption">打标</button>
+                    <button class="tab" data-tab="network">网络</button>
+                    <button class="tab" data-tab="multigpu">多 GPU</button>
+                    <button class="tab" data-tab="prompts">提示词</button>
+                    <button class="tab" data-tab="samples">样图</button>
+                    <button class="tab" data-tab="console">控制台</button>
+                    <button class="tab" data-tab="tensorboard">TensorBoard</button>
+                    <button class="tab" data-tab="settings">设置</button>
+                </div>
+
+                <!-- Tab Content -->
+                <div class="tab-content">
+                    <!-- Training Tab -->
+                    <div id="tab-training" class="tab-pane active">
+                        <h4>优化设置</h4>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>学习率</label>
+                                <input type="text" id="cfg-learning-rate" value="5e-5" placeholder="5e-5">
+                            </div>
+                            <div class="form-group">
+                                <label>文本编码器学习率</label>
+                                <input type="text" id="cfg-text-encoder-lr" value="5e-5" placeholder="5e-5">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>优化器</label>
+                                <select id="cfg-optimizer">
+                                    <option value="AdamW8bit">AdamW8bit</option>
+                                    <option value="AdamW">AdamW</option>
+                                    <option value="PagedAdamW">PagedAdamW</option>
+                                    <option value="PagedAdamW8bit">PagedAdamW8bit</option>
+                                    <option value="PagedAdamW32bit">PagedAdamW32bit</option>
+                                    <option value="Adafactor">Adafactor</option>
+                                    <option value="Lion8bit">Lion8bit</option>
+                                    <option value="PagedLion8bit">PagedLion8bit</option>
+                                    <option value="SGDNesterov8bit">SGDNesterov8bit</option>
+                                    <option value="Prodigy">Prodigy</option>
+                                    <option value="AdamWScheduleFree">AdamWScheduleFree</option>
+                                    <option value="RAdamScheduleFree">RAdamScheduleFree</option>
+                                    <option value="SGDScheduleFree">SGDScheduleFree</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>学习率调度器</label>
+                                <select id="cfg-lr-scheduler">
+                                    <option value="cosine">余弦 (Cosine)</option>
+                                    <option value="constant">恒定 (Constant)</option>
+                                    <option value="linear">线性 (Linear)</option>
+                                    <option value="cosine_with_restarts">余弦重启 (Cosine w/ Restarts)</option>
+                                    <option value="cosine_with_min_lr">余弦带最低学习率 (Cosine w/ Min LR)</option>
+                                    <option value="polynomial">多项式 (Polynomial)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>学习率预热步数</label>
+                                <input type="number" id="cfg-lr-warmup" value="100" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label>权重衰减</label>
+                                <input type="number" id="cfg-weight-decay" value="0.01" step="0.01" min="0">
+                            </div>
+                            <div class="form-group">
+                                <label>随机种子</label>
+                                <input type="number" id="cfg-seed" value="42">
+                            </div>
+                        </div>
+                        <div class="form-row" id="cfg-clip-skip-group">
+                            <div class="form-group">
+                                <label>CLIP 层数（CLIP skip）</label>
+                                <input type="number" id="cfg-clip-skip" value="2" min="1" max="12">
+                                <small>仅 SDXL 生效。N = 两个文本编码器都取倒数第 N 层（与 kohya / A1111 的 clip skip 同义）；2 = SDXL 标准层（等同常见推理端 CLIP skip 2），1 = 最后一层。改动会让旧的文本编码器缓存失效并自动重算。</small>
+                            </div>
+                        </div>
+                        <div class="form-row hidden" id="group-lr-scheduler-cycles">
+                            <div class="form-group">
+                                <label>重启周期数</label>
+                                <input type="number" id="cfg-lr-scheduler-cycles" value="1" min="1">
+                                <small>学习率从最大值衰减到最小值的循环次数。</small>
+                            </div>
+                        </div>
+                        <div class="form-row hidden" id="group-lr-min-ratio">
+                            <div class="form-group">
+                                <label>最低学习率比例</label>
+                                <input type="number" id="cfg-lr-min-ratio" value="0" min="0" max="1" step="0.01">
+                                <small>最低学习率占初始学习率的比例（例如 0.1 = 衰减到 10%）。</small>
+                            </div>
+                        </div>
+                        <div class="form-row hidden" id="group-decouple">
+                            <div class="form-group">
+                                <label><input type="checkbox" id="cfg-decouple" checked> 解耦权重衰减</label>
+                                <small>将权重惩罚与梯度缩放分离，使用权重衰减时防止过拟合。</small>
+                            </div>
+                        </div>
+
+                        <h4>训练时长</h4>
+                        <div class="form-group">
+                            <label>时长单位</label>
+                            <div class="checkbox-group">
+                                <label><input type="radio" name="duration-unit" value="epochs" checked> 轮 (Epoch)</label>
+                                <label><input type="radio" name="duration-unit" value="steps"> 步 (Step)</label>
+                            </div>
+                        </div>
+
+                        <!-- Epochs -->
+                        <div id="schedule-epochs">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>最大轮数</label>
+                                    <input type="number" id="cfg-max-epochs" value="20" min="1">
+                                </div>
+                                <div class="form-group">
+                                    <label>每 N 轮保存一次</label>
+                                    <input type="number" id="cfg-save-every" value="1" min="1">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Steps -->
+                        <div id="schedule-steps" class="hidden">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>最大步数</label>
+                                    <input type="number" id="cfg-max-steps" value="1000" min="1">
+                                </div>
+                                <div class="form-group">
+                                    <label>每 N 步保存一次</label>
+                                    <input type="number" id="cfg-save-every-steps" value="500" min="1">
+                                </div>
+                            </div>
+                        </div>
+
+
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>输出名称</label>
+                                <input type="text" id="cfg-output-name" value="my_anima_lora"
+                                    placeholder="my_anima_lora">
+                            </div>
+                            <div class="form-group">
+                                <label>保存格式</label>
+                                <select id="cfg-save-format">
+                                    <option value="safetensors">Safetensors</option>
+                                    <option value="ckpt">检查点 (Checkpoint)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <h4>性能</h4>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>混合精度</label>
+                                <select id="cfg-mixed-precision">
+                                    <option value="bf16">BFloat16</option>
+                                    <option value="fp16">Float16</option>
+                                    <option value="no">Float32</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>保存精度</label>
+                                <select id="cfg-save-precision">
+                                    <option value="bf16">BFloat16</option>
+                                    <option value="fp16">Float16</option>
+                                    <option value="float">Float32</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>DataLoader 工作进程数</label>
+                                <input type="number" id="cfg-workers" value="4" min="0" max="16">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-persistent-workers" checked> 持久化 DataLoader 工作进程</label>
+                            <small>轮与轮之间保持工作进程存活（减少启动延迟）。</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-gradient-checkpointing" checked> 梯度检查点</label>
+                            <small>用少量计算换显存节省，建议开启。</small>
+                        </div>
+                        <div class="form-group">
+                            <label title="XPU 使用分块注意力，避免 SDPA 物化 S×S 矩阵；CUDA 使用 flash-attn"><input type="checkbox" id="cfg-flash-attn" checked> Flash Attention</label>
+                            <small>XPU：分块注意力（显存 O(chunk×Sk)，支持 cross-attention）；CUDA：flash-attn。1536² 实测比 SDPA 快约 3.5 倍（不开会首步 OOM），默认开启。</small>
+                        </div>
+                        <div id="group-torch-compile" class="form-group">
+                            <label title="R5-A 实测机制层阻塞，本机不可用"><input type="checkbox" id="cfg-torch-compile" disabled title="R5-A 实测机制层阻塞，本机不可用"> Torch Compile</label>
+                            <small>R5-A 实测机制层阻塞，本机不可用。</small>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group" style="flex: 1;">
+                                <label><input type="checkbox" id="cfg-lowram"> 内存优化 (Low RAM)</label>
+                                <small>把模型加载到显存以节省系统内存。</small>
+                            </div>
+                            <div id="group-blocks-to-swap" class="form-group" style="flex: 1;">
+                                <label>交换到内存的块数</label>
+                                <input type="number" id="cfg-blocks-to-swap" value="0" min="0" max="26">
+                                <small>把部分 transformer 块移到内存以节省显存，0=关闭。</small>
+                            </div>
+                        </div>
+                        <div id="group-activation-offload" class="form-group">
+                            <label>激活值卸载</label>
+                            <select id="cfg-activation-offload">
+                                <option value="none">无</option>
+                                <option value="cpu">CPU 卸载（阻塞式传输）</option>
+                                <option value="unsloth">Unsloth 卸载（异步，更快）</option>
+                            </select>
+                            <small>反向传播时把激活值卸载到 CPU，需要开启梯度检查点。</small>
+                        </div>
+
+
+                        <h4>缓存</h4>
+                        <div class="form-row">
+                            <div class="form-group" style="flex: 1.5;">
+                                <label><input type="checkbox" id="cfg-cache-latents" checked> 缓存 Latent 到磁盘</label>
+                                <small>预先把图片编码为 .safetensors 文件以加快训练。</small>
+                            </div>
+                            <div class="form-group" style="flex: 1;">
+                                <label>VAE 批大小</label>
+                                <input type="number" id="cfg-vae-batch" value="1" min="1" max="32">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-cache-te" checked> 缓存文本编码器输出到磁盘</label>
+                            <small>预先编码标注文本；冻结文本编码器时必须开启。</small>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>时间步采样方式</label>
+                                <select id="cfg-timestep-method">
+                                    <option value="logit_normal">Logit Normal</option>
+                                    <option value="uniform">Uniform</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Flow Shift</label>
+                                <input type="number" id="cfg-flow-shift" value="3.0" step="0.1" min="0">
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Dataset Tab -->
+                    <div id="tab-dataset" class="tab-pane hidden">
+                        <h4>数据集全局设置</h4>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>分辨率</label>
+                                <input type="text" id="cfg-resolution" value="1536" placeholder="例如 512, 1024, 1536">
+                                <small>分桶的最大分辨率。多个分辨率用英文逗号分隔（例如 512, 1024）。</small>
+                            </div>
+                            <div class="form-group">
+                                <label>批大小</label>
+                                <input type="text" id="cfg-batch-size" value="4" placeholder="例如 4, 2, 1">
+                                <small>可用英文逗号为不同分辨率指定不同批大小。</small>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-progressive-reso"> 渐进式分辨率训练</label>
+                            <small>按分辨率从低到高依次训练（而非混合），上方需至少填 2 个分辨率。按轮数与按步数均可用。</small>
+
+                            <div id="progressive-reso-panel" class="hidden" style="margin-left: 20px; margin-top: 15px; display: flex; flex-direction: column; gap: 12px; padding-left: 15px; border-left: 0.5px solid var(--border);">
+                                <div id="progressive-reso-phases">
+                                    <!-- Populated dynamically -->
+                                </div>
+                                <small id="progressive-reso-sum-hint">每个比例是该分辨率占总步数的份额，总和必须为 1.0。</small>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>梯度累积</label>
+                                <input type="number" id="cfg-grad-acc" value="1" min="1" max="128">
+                            </div>
+                            <div class="form-group">
+                                <label>标注文件扩展名</label>
+                                <input type="text" id="cfg-caption-ext" value=".txt" placeholder=".txt">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-alpha-mask"> Alpha 通道蒙版</label>
+                            <small>用图片的 Alpha 通道作为损失蒙版；无 Alpha 的图片正常训练。</small>
+                        </div>
+
+                        <h4>分桶</h4>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-enable-bucket" checked> 启用宽高比分桶</label>
+                            <small>按宽高比给图片分组，提高训练效率。</small>
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-bucket-no-upscale" checked> 不放大图片</label>
+                            <small>小于分桶分辨率的图片不会放大，节省显存和磁盘空间。</small>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>最小分桶分辨率</label>
+                                <input type="number" id="cfg-min-bucket" value="512" min="64" step="64">
+                            </div>
+                            <div class="form-group">
+                                <label>最大分桶分辨率</label>
+                                <input type="number" id="cfg-max-bucket" value="1536" min="256" step="64">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>分桶分辨率步长</label>
+                            <input type="number" id="cfg-bucket-steps" value="64" min="8" step="8">
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-disable-bucket-shuffle"> 禁用分桶乱序</label>
+                            <small>同一分辨率分桶内保持 DataLoader 顺序。</small>
+                        </div>
+
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px;">
+                            <h4>数据集文件夹</h4>
+                            <button id="btn-add-dataset" class="btn btn-primary btn-sm">+ 添加数据集</button>
+                        </div>
+                        <div id="dataset-subsets-list" class="prompts-list-editable"
+                            style="display: flex; flex-direction: column; gap: 15px; margin-top: 10px;">
+                            <!-- Dataset subsets rendered here dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- XPU-webui BEGIN: 打标标签页（t-22）——批量打标表单 + 进度 + 实时日志。
+                         工作流顺序：数据集 → 打标 → 训练。打标与训练共用 GPU，
+                         任一在运行中时对方控件锁定（服务端同样互斥兜底）。 -->
+                    <div id="tab-caption" class="tab-pane hidden">
+                        <div class="console-header">
+                            <h4>批量打标</h4>
+                            <div class="samples-actions">
+                                <span id="caption-state" class="tb-status">未运行</span>
+                                <button id="btn-caption-start" class="btn btn-primary btn-sm">开始打标</button>
+                                <button id="btn-caption-stop" class="btn btn-danger btn-sm hidden">停止</button>
+                            </div>
+                        </div>
+                        <p class="caption-intro">给图片目录批量生成 kohya 格式 caption（同名 .txt，UTF-8）：Anima 用本地 Qwen 多模态模型写中文自然语言，SDXL 用包内 WD14（wd-swinv2-v3，CPU 推理）出英文 booru tag。默认跳过已有 .txt（断点续跑）。打标与训练共用 GPU，二者不能同时进行。</p>
+                        <div class="form-group">
+                            <label>图片目录</label>
+                            <div class="caption-dir-row">
+                                <input type="text" id="caption-image-dir" name="caption-image-dir"
+                                    placeholder="例如 datasets/mydataset/10_mychar" spellcheck="false">
+                                <button type="button" id="btn-caption-browse" class="btn btn-ghost btn-sm">浏览</button>
+                            </div>
+                            <small>支持 png / jpg / jpeg / webp / bmp。</small>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>触发词</label>
+                                <input type="text" id="caption-trigger" name="caption-trigger"
+                                    placeholder="例如 角色名（留空 = 不加）" spellcheck="false">
+                                <small>插到每条 caption 句首。</small>
+                            </div>
+                            <div class="form-group">
+                                <label>输出目录（可选）</label>
+                                <input type="text" id="caption-out-dir" name="caption-out-dir"
+                                    placeholder="留空 = caption 写在图片旁（kohya 标准）" spellcheck="false">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>风格</label>
+                            <div class="segmented" id="caption-style">
+                                <label class="segmented-item"><input type="radio" name="caption-style"
+                                        id="caption-style-anima" value="anima" checked><span>中文自然语言（Anima）</span></label>
+                                <label class="segmented-item"><input type="radio" name="caption-style"
+                                        id="caption-style-sdxl" value="sdxl"><span>英文 tag（SDXL）</span></label>
+                            </div>
+                            <small>Anima 用中文自然语言描述（Qwen3 文本编码器）；SDXL 用英文 booru tag（CLIP 编码器），由包内 WD14（wd-swinv2-v3）本地打标。</small>
+                        </div>
+                        <div class="form-group hidden" id="caption-threshold-group">
+                            <label>WD14 标签阈值</label>
+                            <input type="number" id="caption-threshold" value="0.35" min="0.05" max="0.95" step="0.05">
+                            <small>仅「英文 tag（SDXL）」生效：置信度低于阈值的标签不写入 caption。0.35 为常用默认，调高标签更少更准，调低更全更杂。</small>
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="caption-overwrite" name="caption-overwrite">
+                                覆盖重打</label>
+                            <small>忽略已有 .txt 全部重新生成；不勾选则跳过已有（断点续跑）。</small>
+                        </div>
+                        <div class="caption-progress-row">
+                            <div class="caption-progress" id="caption-progress">
+                                <div class="caption-progress-bar" id="caption-progress-bar"></div>
+                            </div>
+                            <span id="caption-progress-text" class="caption-progress-text">0 / 0</span>
+                        </div>
+                        <pre id="caption-stats" class="caption-stats hidden"></pre>
+                        <div class="console-header">
+                            <h4>打标日志</h4>
+                            <button id="btn-caption-clear" class="btn btn-ghost btn-sm">清空</button>
+                        </div>
+                        <pre id="caption-console" class="console-output">等待打标开始…</pre>
+                    </div>
+                    <!-- XPU-webui END -->
+
+                    <!-- Network Tab -->
+                    <div id="tab-network" class="tab-pane hidden">
+                        <div class="form-group">
+                            <label>训练类型</label>
+                            <select id="cfg-training-type">
+                                <option value="lora">LoRA</option>
+                                <option value="full_finetune">全量微调 (Full Finetune)</option>
+                            </select>
+                            <small>LoRA 只训练轻量适配器权重；全量微调训练整个 DiT 模型。</small>
+                        </div>
+
+                        <div id="lora-config-section">
+                            <h4>LoRA 配置</h4>
+                            <div class="form-group">
+                                <label>网络模块</label>
+                                <select id="cfg-network-module">
+                                    <option value="networks.lora_anima">LoRA (Anima)</option>
+                                    <option value="networks.lora_lumina">LoRA (Lumina)</option>
+                                    <option value="networks.lora">LoRA（标准）</option>
+                                </select>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>网络维度 (Rank)</label>
+                                    <input type="number" id="cfg-network-dim" value="16" min="1">
+                                    <small>越大容量越大，显存占用越多。</small>
+                                </div>
+                                <div class="form-group">
+                                    <label>网络 Alpha</label>
+                                    <input type="number" id="cfg-network-alpha" value="16" min="1">
+                                    <small>缩放系数，通常与维度相同。</small>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label><input type="checkbox" id="cfg-unet-only" checked> 仅训练 UNet</label>
+                                <small>冻结文本编码器，多数 LoRA 训练建议开启。</small>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>网络 Dropout</label>
+                                    <input type="number" id="cfg-network-dropout" value="0" step="0.05" min="0" max="1">
+                                    <small>Dropout 比例（0-1）。随机把 LoRA 神经元置零以减少过拟合，0 = 关闭。</small>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>网络额外参数</label>
+                                <input type="text" id="cfg-network-args" placeholder="e.g. conv_dim=4 conv_alpha=4">
+                                <small>以空格分隔的 key=value 参数对，传给网络模块。</small>
+                            </div>
+                            <div class="form-group">
+                                <label>网络权重（LoRA 检查点）</label>
+                                <input type="text" id="cfg-network-weights" placeholder="C:\path\to\lora.safetensors">
+                                <small>从现有 LoRA 初始化，常用于继续训练 LoRA。通常不需要填。</small>
+                            </div>
+                        </div>
+
+                        <div id="fft-config-section" class="hidden">
+                            <h4>全量微调选项</h4>
+                            <div class="form-group">
+                                <label><input type="checkbox" id="cfg-freeze-llm-adapter" checked> 冻结 LLM 适配器</label>
+                                <small>训练期间保持 LLM 适配器冻结。建议开启——适配器已预训练，重新训练可能损害文本理解，还会引发 DDP 图错误。</small>
+                            </div>
+                        </div>
+
+                        <h4>恢复训练</h4>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-auto-resume"> 从最近保存的状态自动恢复</label>
+                            <small>自动从输出文件夹中最近一次保存的状态恢复。</small>
+                        </div>
+                        <div class="form-group">
+                            <label>恢复状态文件夹</label>
+                            <input type="text" id="cfg-resume" placeholder="C:\path\to\saved_state">
+                            <small>恢复训练状态（优化器、调度器、步数）。开启自动恢复时留空。</small>
+                        </div>
+                    </div>
+
+                    <!-- Prompts Tab -->
+                    <div id="tab-prompts" class="tab-pane hidden">
+                        <!-- Sampling Controls -->
+                        <div class="section-card">
+                            <h4>训练中采样</h4>
+                            <div class="form-group">
+                                <label><input type="checkbox" id="cfg-enable-sampling" checked> 启用采样</label>
+                            </div>
+                            <div id="group-sample-every">
+                                <div class="form-group" id="container-sample-every-epochs">
+                                    <label>每 N 轮出图一次</label>
+                                    <input type="number" id="cfg-sample-every" value="1" min="1">
+                                </div>
+                                <div class="form-group hidden" id="container-sample-every-steps">
+                                    <label>每 N 步出图一次</label>
+                                    <input type="number" id="cfg-sample-every-steps" value="100" min="1">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Generation Controls -->
+                        <div class="section-card">
+                            <h4>测试生成</h4>
+                            <div class="form-group">
+                                <label>基础模型（无 LoRA）</label>
+                                <div style="display: flex; gap: 8px;">
+                                    <select id="gen-lora-select" style="flex: 1;">
+                                        <option value="">基础模型（无 LoRA）</option>
+                                    </select>
+                                    <button id="btn-refresh-checkpoints" class="btn btn-secondary"
+                                        title="刷新检查点">刷新</button>
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>LoRA 强度</label>
+                                    <input type="number" id="gen-lora-mul" value="1.0" step="0.1">
+                                </div>
+                            </div>
+
+                            <div style="display: flex; gap: 15px; margin-top: 12px;">
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="gen-flash-attn"> Flash Attention</label>
+                                    <small>XPU：分块注意力；CUDA：flash-attn。</small>
+                                </div>
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="gen-sage-attn"> Sage Attention</label>
+                                    <small>多 GPU 支持更好。</small>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-top: 12px;">
+                                <label>GPU 选择 <span id="gen-gpu-mode-label"
+                                        style="font-size: 13px; opacity: 0.7;"></span></label>
+                                <div id="gen-gpu-selection" class="gpu-card-grid">
+                                    <small>正在加载 GPU…</small>
+                                </div>
+                                <div id="gen-multi-gpu-options" style="display: none; margin-top: 8px;">
+                                    <label style="font-size: 13px;">多 GPU 模式</label>
+                                    <select id="gen-multi-gpu-mode"
+                                        style="width: 100%; padding: 8px 12px; border-radius: 10px; border: 0.5px solid var(--border); background: var(--bg); color: var(--text); font-size: 15px;">
+                                        <option value="parallel_cfg"> 并行 CFG（速度）- 正/负提示词分 GPU 运行</option>
+                                        <option value="sharding"> 切分（省显存）- 模型拆分到多 GPU</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px;">
+                                <div class="checkbox-group">
+                                    <label title="把模型保留在显存中，加快后续生成">
+                                        <input type="checkbox" id="chk-keep-loaded"> 保持模型常驻
+                                    </label>
+                                </div>
+                                <div style="display: flex; gap: 10px;">
+                                    <button id="btn-unload-model" class="btn btn-danger"
+                                        title="卸载生成模型以释放显存">卸载模型</button>
+                                    <button id="btn-gen-sample" class="btn btn-primary"
+                                        style="min-width: 120px;">生成</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="prompts-header" style="flex-direction: column; align-items: stretch; gap: 10px;">
+                            <div
+                                style="display: flex; justify-content: space-between; width: 100%; align-items: center;">
+                                <h4>采样提示词</h4>
+                                <button id="btn-add-prompt" class="btn btn-primary btn-sm">+ 添加提示词</button>
+                            </div>
+
+                            <!-- Negative Prompt -->
+                            <div class="prompt-card-edit" style="margin-top: 10px; margin-bottom: 5px;">
+                                <div class="prompt-card-header" style="justify-content: flex-start;">
+                                    <label class="skip-label"
+                                        style="font-weight: 600;">负面提示词</label>
+                                </div>
+                                <textarea id="global-negative-prompt" rows="2"
+                                    placeholder="输入负面提示词标签…"></textarea>
+                            </div>
+
+                            <!-- Global Settings Bar -->
+                            <div class="global-settings-bar">
+                                <div class="compact-input">
+                                    <label>W</label>
+                                    <input type="number" id="global-w" value="832" step="64">
+                                </div>
+                                <div class="compact-input">
+                                    <label>H</label>
+                                    <input type="number" id="global-h" value="1216" step="64">
+                                </div>
+                                <div class="compact-input">
+                                    <label>步数</label>
+                                    <input type="number" id="global-s" value="28">
+                                </div>
+                                <div class="compact-input">
+                                    <label>引导系数</label>
+                                    <input type="number" id="global-l" value="3.5" step="0.5">
+                                </div>
+                                <div class="compact-input">
+                                    <label>随机种子</label>
+                                    <input type="number" id="global-d" value="0">
+                                </div>
+                                <button id="btn-apply-global" class="btn btn-primary btn-xs"
+                                    title="把这些设置应用到下方所有提示词"
+                                    style="margin-left:auto;">应用到全部</button>
+                            </div>
+                        </div>
+
+                        <div id="prompts-list" class="prompts-list-editable">
+                            <!-- Prompts rendered here -->
+                        </div>
+                        <div id="prompts-empty" class="prompts-empty">
+                            <p>还没有采样提示词。点击「+ 添加提示词」新增一个。</p>
+                        </div>
+                    </div>
+
+                    <!-- Multi-GPUs Tab -->
+                    <div id="tab-multigpu" class="tab-pane hidden">
+                        <h4>硬件分配</h4>
+                        <div class="form-group">
+                            <label>GPU 选择</label>
+                            <div id="cfg-gpu-selection" class="gpu-card-grid">
+                                <small>正在加载 GPU…</small>
+                            </div>
+                        </div>
+                        
+                        <hr style="margin: 20px 0; border: 0; border-top: 0.5px solid var(--border);">
+
+                        <h4>多 GPU 优化</h4>
+
+                        <div id="group-multigpu-mode" class="form-group disabled-section">
+                            <label style="font-weight: 600;">并行模式</label>
+                            <select id="cfg-multigpu-mode">
+                                <option value="ddp">DDP — 数据并行（标准）</option>
+                                <option value="fsdp">FSDP1 — 全分片数据并行 v1</option>
+                                <option value="fsdp2">FSDP2 — 全分片数据并行 v2（仅 Linux）</option>
+                                <option value="deepspeed">DeepSpeed — ZeRO 优化器分片</option>
+                                <option value="tp_sp">TP/SP — 张量 + 序列并行</option>
+                            </select>
+                            <small>DDP 在每块 GPU 上复制完整模型并同步梯度。FSDP1/FSDP2 对参数分片以减少显存（FSDP2 是更新、更简单的 API）。</small>
+                        </div>
+
+                        <div id="group-cuda-direct" class="form-group disabled-section" style="margin-top: 16px;">
+                            <label><input type="checkbox" id="cfg-use-cuda-direct"> 使用 CUDA Direct 后端</label>
+                            <small>仅 Windows 的自定义后端，替代 NCCL 实现原生多 GPU。TP/SP 模式下自动检测。与 Torch Compile 不兼容。</small>
+                        </div>
+
+                        <div id="group-ddp-opts" class="form-group hidden" style="margin-top: 20px;">
+                            <label style="font-weight: 600;">DDP 选项</label>
+                            <div style="margin-top: 10px;">
+                                <label title="梯度张量直接作为 all-reduce 通信缓冲区的视图而非副本，降低峰值内存，每步省一次拷贝。DDP 下始终开启是安全的。"><input type="checkbox" id="cfg-ddp-gradient-as-bucket-view"> 梯度作为桶视图</label>
+                                <small>每步省去一次梯度拷贝，降低梯度内存开销。DDP 训练建议开启。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label title="告诉 DDP 每步的计算图完全相同（同样的层、同样的顺序），可更激进地重叠通信与计算。标准 UNet/DiT 架构下安全。"><input type="checkbox" id="cfg-ddp-static-graph"> 静态图</label>
+                                <small>允许 DDP 更激进地重叠通信与计算。步与步之间模型结构不变时建议开启。</small>
+                            </div>
+                        </div>
+
+                        <div id="group-fsdp" class="form-group hidden" style="margin-top: 20px;">
+                            <input type="checkbox" id="cfg-use-fsdp" style="display:none;">
+
+                            <div id="fsdp-settings" style="margin-top: 4px; display: flex; flex-direction: column; gap: 15px;">
+                                <div class="form-group">
+                                    <label>分片策略</label>
+                                    <select id="cfg-fsdp-sharding-strategy">
+                                        <option value="1">FULL_SHARD (1)</option>
+                                        <option value="2">SHARD_GRAD_OP (2)</option>
+                                        <option value="3">NO_SHARD (3)</option>
+                                        <option value="4">HYBRID_SHARD (4)（非 Windows）</option>
+                                        <option value="5">HYBRID_SHARD_ZERO2 (5)（非 Windows）</option>
+                                    </select>
+                                    <div id="cfg-fsdp-strategy-info" class="hint" style="margin-top: 10px; padding: 10px; background: var(--fill-field); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--separator); line-height: 1.5;">
+                                        选择分片策略后显示说明。
+                                    </div>
+                                    <small style="margin-top: 8px;">更多信息请参阅 <a href="https://pytorch.org/docs/stable/fsdp.html" target="_blank" style="color: var(--accent); text-decoration: none;">PyTorch 官方文档</a>.</small>
+                                </div>
+<div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp-offload-params"> CPU 卸载</label>
+                                    <small>空闲时把参数移回系统内存。训练变慢，但显存需求大幅降低。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp-reshard-after-forward"> 前向后重新分片</label>
+                                    <small>前向传播后释放已聚合的参数。强烈建议开启，最大程度节省显存。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp-activation-checkpointing"> 启用 FSDP 激活检查点</label>
+                                    <small>使用 FSDP 原生激活检查点，可与普通梯度检查点叠加使用，最大程度节省显存。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp-cpu-ram-efficient-loading"> CPU 内存高效加载</label>
+                                    <small>仅 rank 0 从磁盘加载模型，其他 rank 通过广播接收权重。启动时峰值内存约省 50%。自动启用 Sync Module States（accelerate 必需）。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label title="反向传播中把 all-gather 通信与梯度计算重叠。BACKWARD_PRE 在计算当前层梯度时预取下一层参数——吞吐最高但峰值显存略增；BACKWARD_POST 在梯度算完后预取——重叠较少但更安全；None 为顺序执行，最慢。">反向预取</label>
+                                    <select id="cfg-fsdp-backward-prefetch">
+                                        <option value="">无（不预取）</option>
+                                        <option value="BACKWARD_PRE">BACKWARD_PRE（推荐）</option>
+                                        <option value="BACKWARD_POST">BACKWARD_POST</option>
+                                    </select>
+                                    <small>反向传播中把参数 all-gather 与梯度计算重叠。<strong>BACKWARD_PRE</strong> 在计算当前梯度时预取下一层，吞吐最佳，峰值显存略增。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label title="前向执行到第 N 层时，FSDP 同时 all-gather 第 N+1 层的参数，通过通信与计算重叠缩短前向时间。仅静态图（每步层执行顺序相同）下安全——DiT/UNet 架构符合。"><input type="checkbox" id="cfg-fsdp-forward-prefetch"> 前向预取</label>
+                                    <small>前向传播期间预取下一层参数，让通信与计算重叠。对 DiT/UNet（静态图）安全，以少量显存换前向加速。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label title="保留原始模型参数的引用，而不是 FSDP 内部展平的 FlatParameter。当同一个 FSDP 单元同时包含冻结与可训练参数（如冻结 UNet + LoRA 钩子）时必需；否则优化器和梯度钩子可能在混合 requires_grad 张量上悄悄失效。"><input type="checkbox" id="cfg-fsdp-use-orig-params" checked> 使用原始参数</label>
+                                    <small>LoRA 训练必需。保留原始参数引用，让 FSDP 正确处理冻结/可训练混合参数（冻结 UNet + LoRA 钩子）。仅在整个模型 requires_grad 一致时才可关闭。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label title="限制同时在途的 all-gather 操作数量，避免一次全部排队。防止过多未分片参数缓冲同时存在导致 CUDA 反复重试分配。建议保持开启。"><input type="checkbox" id="cfg-fsdp-limit-all-gathers" checked> 限制 All-Gather 并发</label>
+                                    <small>防止过多 all-gather 操作同时堆积，减少 CUDA 分配重试和 OOM 峰值。建议开启。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>自动包装策略</label>
+                                    <select id="cfg-fsdp-auto-wrap-policy">
+                                        <option value="NO_WRAP">NO_WRAP</option>
+                                        <option value="TRANSFORMER_BASED_WRAP">TRANSFORMER_BASED_WRAP</option>
+                                        <option value="SIZE_BASED_WRAP">SIZE_BASED_WRAP</option>
+                                    </select>
+                                    <small>决定 FSDP 如何把参数聚组成分片单元。大模型推荐 TRANSFORMER_BASED_WRAP。</small>
+                                </div>
+
+                                <div class="form-group" id="fsdp-size-wrap-group">
+                                    <label>参数量阈值</label>
+                                    <input type="number" id="cfg-fsdp-min-num-params" placeholder="100000000" value="100000000">
+                                    <small>只对参数量不少于该值的模块分片，默认 100M（1e8）。</small>
+                                </div>
+
+                                <div class="form-group" id="fsdp-layer-wrap-group">
+                                    <label>要包装的 Transformer 层类名</label>
+                                    <input type="text" id="cfg-fsdp-layer-to-wrap" placeholder="例如 Block">
+                                    <small>transformer 块的精确类名。TRANSFORMER_BASED_WRAP 必填。</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- FSDP2 Settings — shown when Parallelism Mode = FSDP2 -->
+                        <div id="group-fsdp2" class="form-group hidden" style="margin-top: 20px;">
+                            <div style="margin-bottom: 12px; padding: 10px 12px; background: rgba(255,159,10,0.10); box-shadow: inset 0 0 0 0.5px rgba(255,159,10,0.35); border-radius: 10px; font-size: 13px; line-height: 1.6; color: var(--warning);">
+                                <strong>仅限 Linux。</strong>Windows 上不可用。
+                            </div>
+                            <div id="fsdp2-settings" style="margin-top: 4px; display: flex; flex-direction: column; gap: 15px;">
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp2-reshard-after-forward" checked> 前向后重新分片</label>
+                                    <small>开启时（默认）每次前向结束后释放未分片参数，反向时重新 all-gather，最大程度节省显存。关闭则在前反向之间保持参数不分片——省一次反向 all-gather，但显存占用更高。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp2-offload-params"> CPU 卸载</label>
+                                    <small>空闲时把分片后的参数和梯度移到 CPU，大幅节省显存，代价是每步多一次 H2D/D2H 拷贝开销。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp2-activation-checkpointing"> 激活检查点</label>
+                                    <small>前向时释放中间激活值，反向时重新计算。用额外计算换显存，配合前向后重新分片可最大程度节省显存。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label><input type="checkbox" id="cfg-fsdp2-cpu-ram-efficient-loading"> CPU 内存高效加载</label>
+                                    <small>仅 rank 0 从磁盘加载模型检查点，其他 rank 通过广播接收权重。启动时峰值内存约省 50%。</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>自动包装策略</label>
+                                    <select id="cfg-fsdp2-auto-wrap-policy">
+                                        <option value="NO_WRAP">NO_WRAP — 仅包装根模块</option>
+                                        <option value="TRANSFORMER_BASED_WRAP">TRANSFORMER_BASED_WRAP — 按 transformer 块包装</option>
+                                        <option value="SIZE_BASED_WRAP">SIZE_BASED_WRAP — 包装参数量超过阈值的模块</option>
+                                    </select>
+                                    <small>决定 FSDP2 如何把参数分组成分片单元。大型 DiT/UNet 模型推荐 TRANSFORMER_BASED_WRAP：每个 transformer 块独立 all-gather / reduce-scatter，可重叠通信与计算。</small>
+                                </div>
+
+                                <div class="form-group hidden" id="fsdp2-size-wrap-group">
+                                    <label>参数量阈值</label>
+                                    <input type="number" id="cfg-fsdp2-min-num-params" placeholder="100000000" value="100000000">
+                                    <small>只对参数量不少于该值的模块分片，默认 100M（1e8）。</small>
+                                </div>
+
+                                <div class="form-group hidden" id="fsdp2-layer-wrap-group">
+                                    <label>要包装的 Transformer 层类名</label>
+                                    <input type="text" id="cfg-fsdp2-layer-to-wrap" placeholder="例如 Block">
+                                    <small>按层包装时 transformer 块的精确类名。TRANSFORMER_BASED_WRAP 必填。</small>
+                                </div>
+
+                                <div style="margin-top: 4px; padding: 10px; background: var(--fill-field); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--separator); font-size: 13px; line-height: 1.6;">
+                                    <strong>FSDP2 与 FSDP1 的区别：</strong>FSDP2 使用 <code>torch.distributed.fsdp.fully_shard</code>（PyTorch ≥ 2.4）。参数始终以原始形式暴露（无 FlatParameter），因此兼容 LoRA。反向预取、前向预取与 all-gather 限制均自动处理；分片策略由单一的「前向后重新分片」开关取代。
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- DeepSpeed Settings — shown when Parallelism Mode = DeepSpeed -->
+                        <div id="group-deepspeed" class="form-group hidden" style="margin-top: 20px;">
+                            <label style="font-weight: 600;">DeepSpeed 选项</label>
+                            <div style="margin-top: 12px;">
+                                <label>ZeRO 阶段</label>
+                                <select id="cfg-ds-zero-stage">
+                                    <option value="0">Stage 0（不启用 ZeRO）</option>
+                                    <option value="1">Stage 1（优化器状态分片）</option>
+                                    <option value="2" selected>Stage 2（优化器 + 梯度分片）</option>
+                                    <option value="3">Stage 3（参数 + 优化器 + 梯度全分片）</option>
+                                </select>
+                                <small>阶段越高越省显存，但通信开销可能增大。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label>优化器卸载设备</label>
+                                <select id="cfg-ds-offload-optimizer-device">
+                                    <option value="none">无</option>
+                                    <option value="cpu">CPU</option>
+                                    <option value="nvme">NVMe</option>
+                                </select>
+                            </div>
+                            <div id="ds-offload-opt-nvme-group" style="margin-top: 10px;" class="hidden">
+                                <label>优化器 NVMe 路径</label>
+                                <input type="text" id="cfg-ds-offload-optimizer-nvme-path" placeholder="/local_nvme">
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label>参数卸载设备</label>
+                                <select id="cfg-ds-offload-param-device">
+                                    <option value="none">无</option>
+                                    <option value="cpu">CPU</option>
+                                    <option value="nvme">NVMe</option>
+                                </select>
+                            </div>
+                            <div id="ds-offload-param-nvme-group" style="margin-top: 10px;" class="hidden">
+                                <label>参数 NVMe 路径</label>
+                                <input type="text" id="cfg-ds-offload-param-nvme-path" placeholder="/local_nvme">
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label><input type="checkbox" id="cfg-ds-zero3-init-flag"> 启用 ZeRO-3 初始化</label>
+                            </div>
+                            <div style="margin-top: 10px;">
+                                <label><input type="checkbox" id="cfg-ds-zero3-save-16bit-model"> ZeRO-3 下保存 16-bit 模型</label>
+                            </div>
+                            <div style="margin-top: 10px;">
+                                <label><input type="checkbox" id="cfg-ds-fp16-master-weights-and-gradients"> FP16 主权重与梯度</label>
+                                <small>主要对支持该模式的 ZeRO-Offload 配置有用。</small>
+                            </div>
+                            <div style="margin-top: 12px; padding: 10px; background: var(--fill-field); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--separator); font-size: 13px; line-height: 1.6;">
+                                <strong>DeepSpeed 说明：</strong>该模式使用 Accelerate 的 DeepSpeed 启动项，并叠加现有训练参数。
+                            </div>
+                        </div>
+
+                        <!-- TP/SP Settings — shown when Parallelism Mode = TP/SP -->
+                        <div id="group-tp-sp" class="form-group hidden" style="margin-top: 20px;">
+                            <label style="font-weight: 600;">TP/SP 选项</label>
+                            <div style="margin-top: 12px;">
+                                <label>TP 并行度</label>
+                                <input type="number" id="cfg-tp-degree" value="2" min="2" max="8" style="width:80px;">
+                                <small>张量并行使用的 GPU 数量，必须与上方选择的 GPU 数量一致。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label>后端</label>
+                                <select id="cfg-tp-backend">
+                                    <option value="auto">自动</option>
+                                    <option value="gloo">Gloo (Windows)</option>
+                                    <option value="nccl">NCCL (WSL/Linux)</option>
+                                </select>
+                                <small>原生 Windows 用 Gloo，WSL/Linux 用 NCCL，「自动」由 TP/SP 脚本自行选择。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label title="TP/SP 模式下始终同时运行张量并行与序列并行。"><input type="checkbox" id="cfg-sequence-parallel" checked disabled> 序列并行 (SP)</label>
+                                <small>该模式下始终开启。空间 token 与权重分片一起拆分到各 GPU。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                                <label><input type="checkbox" id="cfg-no-fuse-qkv"> 禁用 QKV 融合</label>
+                                <small>调试选项：不融合注意力的 q/k/v 投影，不使用打包的 QKV/KV TP 路径。</small>
+                            </div>
+                            <div style="margin-top: 12px;">
+                            </div>
+                            <div style="margin-top: 12px; padding: 10px; background: var(--fill-field); border-radius: 10px; box-shadow: inset 0 0 0 0.5px var(--separator); font-size: 13px; line-height: 1.6;">
+                                <strong>TP/SP 说明：</strong>常规训练配置（学习率、批大小、优化器、网络维度等）均可用。训练中出图被禁用。后端在上方选择。与 Torch Compile 不兼容。
+                            </div>
+                        </div>
+
+                        <hr style="margin: 20px 0; border: 0; border-top: 0.5px solid var(--border);">
+
+                        <h4>诊断</h4>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-step-profile"> 启用逐步耗时分析</label>
+                            <small>在训练日志中输出每步的耗时分解（前向、反向、通信、优化器、Python 开销）。</small>
+                        </div>
+                        <div class="form-group" id="cfg-profile-microbatch-group" style="display:none; padding-left: 16px;">
+                            <label><input type="checkbox" id="cfg-profile-microbatch"> 跟踪微批</label>
+                            <small>在每步内再输出各微批的前向/反向耗时（需先启用逐步耗时分析）。</small>
+                        </div>
+                    </div>
+
+                    <!-- Samples Tab -->
+                    <div id="tab-samples" class="tab-pane hidden">
+                        <div class="samples-header">
+                            <h4>生成的样图</h4>
+                            <div class="samples-actions">
+                                <button id="btn-delete-selected" class="btn btn-danger btn-sm hidden">删除所选</button>
+                                <button id="btn-refresh-samples" class="btn btn-ghost btn-sm">刷新</button>
+                            </div>
+                        </div>
+                        <div id="samples-grid" class="samples-grid">
+                            <!-- Sample images rendered here -->
+                        </div>
+                        <div id="samples-empty" class="samples-empty">
+                            <p>还没有样图。训练过程中生成后会显示在这里。</p>
+                        </div>
+                    </div>
+
+                    <!-- Console Tab -->
+                    <div id="tab-console" class="tab-pane hidden">
+                        <div class="console-header">
+                            <h4>训练控制台</h4>
+                            <button id="btn-clear-console" class="btn btn-ghost btn-sm">清空</button>
+                        </div>
+                        <pre id="console-output" class="console-output">等待训练开始…</pre>
+                    </div>
+
+                    <!-- TensorBoard Tab -->
+                    <div id="tab-tensorboard" class="tab-pane hidden">
+                        <div class="tensorboard-header">
+                            <h4>TensorBoard</h4>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <span id="tb-status" class="tb-status">未运行</span>
+                                <button id="btn-tb-launch" class="btn btn-primary btn-sm">启动</button>
+                                <button id="btn-tb-stop" class="btn btn-danger btn-sm hidden">停止</button>
+                                <button id="btn-tb-open" class="btn btn-ghost btn-sm hidden" title="在新标签页打开">打开</button>
+                            </div>
+                        </div>
+                        <div id="tb-container" class="tb-container">
+                            <div id="tb-placeholder" class="tb-placeholder">
+                                <div class="empty-icon"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div>
+                                <h3>TensorBoard</h3>
+                                <p>点击「启动」运行 TensorBoard 并查看训练指标。</p>
+                                <p><small>日志目录：<code>&lt;job&gt;/logs/</code></small></p>
+                            </div>
+                            <iframe id="tb-iframe" class="tb-iframe hidden"></iframe>
+                        </div>
+                    </div>
+
+                    <!-- Settings Tab -->
+                    <div id="tab-settings" class="tab-pane hidden">
+                        <h4>任务维护</h4>
+                        <div class="form-group">
+                            <button id="btn-open-folder" class="btn btn-ghost">打开任务文件夹</button>
+                            <small>在文件管理器中打开任务目录。</small>
+                        </div>
+
+                        <h4>日志</h4>
+                        <div class="form-group">
+                            <button id="btn-clear-logs" class="btn btn-ghost">清空 TensorBoard 日志</button>
+                            <small>删除该任务的全部 TensorBoard 事件文件。</small>
+                        </div>
+
+                        <h4>危险操作</h4>
+                        <div class="form-group danger-zone">
+                            <button id="btn-reset-config" class="btn btn-danger">恢复默认配置</button>
+                            <small>把所有设置恢复为模板默认值。</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- New Job Modal -->
+    <div id="modal-new-job" class="modal hidden">
+        <div class="modal-content">
+            <h3>新建训练任务</h3>
+            <div class="form-group">
+                <label>任务名称</label>
+                <input type="text" id="new-job-name" placeholder="my_job">
+            </div>
+            <div class="modal-actions">
+                <button id="btn-cancel-job" class="btn btn-ghost">取消</button>
+                <button id="btn-create-job" class="btn btn-primary">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clone Job Modal -->
+    <div id="modal-clone-job" class="modal hidden">
+        <div class="modal-content">
+            <h3>克隆任务</h3>
+            <div class="form-group">
+                <label>新任务名称</label>
+                <input type="text" id="clone-job-name" placeholder="例如 Aemeath_copy">
+            </div>
+            <div class="modal-actions">
+                <button id="btn-cancel-clone" class="btn btn-ghost">取消</button>
+                <button id="btn-confirm-clone" class="btn btn-primary">克隆</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="modal-confirm" class="modal hidden">
+        <div class="modal-content modal-confirm-content">
+            <h3 id="confirm-title">确认</h3>
+            <p id="confirm-message">确定吗？</p>
+            <div class="modal-actions" id="confirm-actions"></div>
+        </div>
+    </div>
+
+    <!-- Global Settings Modal -->
+    <div id="modal-global-settings" class="modal hidden">
+        <div class="modal-content modal-large">
+            <div class="modal-header">
+                <h3>全局设置</h3>
+                <button id="btn-close-global" class="btn-icon">✕</button>
+            </div>
+
+            <div class="tabs" id="global-tabs-nav" style="margin-bottom: 16px;">
+                <!-- Dynamically populated from architecture registry -->
+            </div>
+
+            <div class="tab-content" id="global-tabs-content" style="border: 0.5px solid var(--separator); padding: 16px; border-radius: 12px;">
+                <!-- Architecture path tabs injected dynamically -->
+
+                <!-- Application Tab (static) -->
+                <div id="gtab-app" class="gtab-pane hidden">
+                    <div class="form-group">
+                        <label>Python 虚拟环境路径</label>
+                        <input type="text" id="cfg-global-venv" placeholder="C:\sd-scripts\venv">
+                        <small>包含训练依赖的 Python 虚拟环境路径。</small>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px;">
+                        <label>主题</label>
+                        <select id="cfg-theme">
+                            <option value="github-dark">深色（默认）</option>
+                            <option value="github-light">浅色</option>
+                            <option value="midnight-blue">深色 · 靛蓝</option>
+                            <option value="cherry-pink">浅色 · 樱粉</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 12px;">
+                        <label>背景图片</label>
+                        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
+                            <input type="file" id="cfg-bg-upload" accept="image/*" style="display: none;">
+                            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cfg-bg-upload').click()">选择图片</button>
+                            <button id="btn-remove-bg" class="btn btn-ghost btn-sm hidden"
+                                style="color: var(--danger);">移除</button>
+                        </div>
+                        <div id="bg-pos-group" class="hidden">
+                            <label>定位（拖动到焦点位置）</label>
+                            <div id="bg-drag-container" class="bg-drag-container">
+                                <div id="bg-drag-preview" class="bg-drag-preview"></div>
+                                <div id="bg-drag-handle" class="bg-drag-handle"></div>
+                            </div>
+                        </div>
+                        <div id="bg-visual-controls" class="hidden" style="margin-top: 12px;">
+                            <div class="form-group">
+                                <label>遮罩浓度（叠加不透明度）: <span id="val-bg-dim">70%</span></label>
+                                <input type="range" id="cfg-bg-dim" min="0" max="100" value="70">
+                            </div>
+                            <div class="form-group" style="margin-top: 8px;">
+                                <label>图片亮度: <span id="val-bg-brightness">100%</span></label>
+                                <input type="range" id="cfg-bg-brightness" min="50" max="150" value="100">
+                            </div>
+                            <div class="form-group" style="margin-top: 8px;">
+                                <label>背景模糊: <span id="val-bg-blur">10px</span></label>
+                                <input type="range" id="cfg-bg-blur" min="0" max="20" value="10">
+                            </div>
+                            <div class="form-group" style="margin-top: 8px;">
+                                <label>文字阴影强度: <span id="val-text-shadow">0px</span></label>
+                                <input type="range" id="cfg-text-shadow" min="0" max="10" value="0">
+                            </div>
+                        </div>
+                        <small>在上方预览中拖动焦点位置，会自动缩放适配。</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button id="btn-save-global" class="btn btn-primary">保存设置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Prompt Modal -->
+
+
+    <!-- Hardware Monitor Bar -->
+    <div id="hw-monitor" class="hw-monitor">
+        <button id="hw-toggle" class="hw-toggle">▼</button>
+        <div id="hw-stats-container" class="hw-stats-container">
+            <span class="hw-loading">连接中…</span>
+        </div>
+        <div id="hw-compact-bar" class="hw-compact-bar"></div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+
+</html>
+
+

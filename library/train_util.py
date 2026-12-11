@@ -1085,9 +1085,31 @@ class BaseDataset(torch.utils.data.Dataset):
         self.shuffle_buckets()
         self._length = len(self.buckets_indices)
 
+    def set_bucket_grouped_batches(self, flag: bool):
+        self.bucket_grouped_batches = bool(flag)
+        if self.bucket_grouped_batches:
+            self.shuffle_buckets()
+
     def shuffle_buckets(self):
         # set random seed for this epoch
         random.seed(self.seed + self.current_epoch)
+
+        if getattr(self, "bucket_grouped_batches", False):
+            # 严格按桶分组：桶间顺序随机，桶内批次顺序随机，但不同桶的批次绝不交错。
+            # 目的是让同一分辨率连续跑完，避免每步切换 shape 触发 oneDNN primitive 重建。
+            by_bucket = {}
+            for bbi in self.buckets_indices:
+                by_bucket.setdefault(bbi.bucket_index, []).append(bbi)
+            order = list(by_bucket.keys())
+            random.shuffle(order)
+            grouped = []
+            for bi in order:
+                batches = by_bucket[bi]
+                random.shuffle(batches)
+                grouped.extend(batches)
+            self.buckets_indices = grouped
+            self.bucket_manager.shuffle()
+            return
 
         random.shuffle(self.buckets_indices)
         self.bucket_manager.shuffle()
@@ -2686,6 +2708,11 @@ class DatasetGroup(torch.utils.data.ConcatDataset):
     def set_current_epoch(self, epoch):
         for dataset in self.datasets:
             dataset.set_current_epoch(epoch)
+
+    def set_bucket_grouped_batches(self, flag: bool):
+        for dataset in self.datasets:
+            if hasattr(dataset, "set_bucket_grouped_batches"):
+                dataset.set_bucket_grouped_batches(flag)
 
     def set_current_step(self, step):
         for dataset in self.datasets:
@@ -4697,6 +4724,13 @@ def add_dataset_arguments(
              "Reduces DDP rank imbalance (one rank getting a heavier batch than the other) "
              "at the cost of less randomness in bucket ordering within an epoch. "
              "The bucket manager still shuffles within each bucket every epoch.",
+    )
+    parser.add_argument(
+        "--bucket_grouped_batches",
+        action="store_true",
+        help="iterate all batches of one resolution bucket before moving to the next bucket, "
+        "shuffling bucket order and in-bucket batch order every epoch. Avoids per-step shape switching "
+        "so the XPU oneDNN primitive cache stays warm. Implies no DataLoader shuffle.",
     )
     parser.add_argument(
         "--resize_interpolation",

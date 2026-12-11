@@ -1,20 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+build/
+dist/
+*.egg-info/
+
+# 环境与运行时
 venv/
+venv_moss/
 python310/
 python313/
 node/
-__pycache__/
-*.pyc
+node_modules/
+
+# 模型与数据
+models/
+*数据集/
 *.safetensors
 *.ckpt
 *.pt
 *.pth
-_datasets/
-*数据集/
-**/output/
-**/*-state/
-**/logs/
-.collab/
-_incoming/
-_dist/
 tokenizer_cache/
-wandb/
+
+# 训练产物与日志
+training-ui/jobs/
+training-ui/public/uploads/
+output/
+logs/
+*.log
+_dist/
+_incoming/
+.collab/
+.mimosa/
+.zcode/
+
+# 本地配置（含密钥/路径）
+training-ui/global_config.toml
+training-ui/_merged_config.toml
+
+# OS
+.DS_Store
+Thumbs.db

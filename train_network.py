@@ -698,6 +698,10 @@ class NetworkTrainer:
             blueprint = blueprint_generator.generate(user_config, args)
             train_dataset_group, val_dataset_group = config_util.generate_dataset_group_by_blueprint(blueprint.dataset_group)
 
+            if getattr(args, "bucket_grouped_batches", False) and hasattr(train_dataset_group, "set_bucket_grouped_batches"):
+                train_dataset_group.set_bucket_grouped_batches(True)
+                logger.info("[bucket_grouped_batches] enabled: batches are grouped per resolution bucket")
+
             # Build phase dataset groups now (before latent caching)
             _phase_dataset_groups = []
             _phase_fracs = []
@@ -945,10 +949,12 @@ class NetworkTrainer:
         # DataLoaderのプロセス数：0 は persistent_workers が使えないので注意
         n_workers = min(args.max_data_loader_n_workers, os.cpu_count())  # cpu_count or max_data_loader_n_workers
 
+        _no_index_shuffle = getattr(args, "disable_bucket_shuffle", False) or getattr(args, "bucket_grouped_batches", False)
+
         train_dataloader = torch.utils.data.DataLoader(
             train_dataset_group,
             batch_size=1,
-            shuffle=not getattr(args, 'disable_bucket_shuffle', False),
+            shuffle=not _no_index_shuffle,
             collate_fn=collator,
             num_workers=n_workers,
             persistent_workers=args.persistent_data_loader_workers,
@@ -976,7 +982,7 @@ class NetworkTrainer:
                 torch.utils.data.DataLoader(
                     _pds,
                     batch_size=1,
-                    shuffle=not getattr(args, "disable_bucket_shuffle", False),
+                    shuffle=not _no_index_shuffle,
                     collate_fn=_phase_collator,
                     num_workers=n_workers,
                     persistent_workers=args.persistent_data_loader_workers,
