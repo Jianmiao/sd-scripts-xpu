@@ -34,6 +34,8 @@ seed = 42
 vae_batch_size = 1
 cache_latents_to_disk = true
 cache_text_encoder_outputs_to_disk = true
+# 按桶分组顺序（默认开启）：同一分辨率分桶的批次连续跑完再换下一个桶，桶按分辨率从大到小依次跑、每轮循环
+bucket_grouped_batches = true
 
 [network_arguments]
 network_module = "networks.lora_anima"

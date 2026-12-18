@@ -1095,13 +1095,17 @@ class BaseDataset(torch.utils.data.Dataset):
         random.seed(self.seed + self.current_epoch)
 
         if getattr(self, "bucket_grouped_batches", False):
-            # 严格按桶分组：桶间顺序随机，桶内批次顺序随机，但不同桶的批次绝不交错。
-            # 目的是让同一分辨率连续跑完，避免每步切换 shape 触发 oneDNN primitive 重建。
+            # 严格按桶分组：同一桶的所有批次连续跑完再换下一个桶，每轮循环重复。
+            # 桶间顺序按分辨率面积从大到小（依次递减），桶内批次顺序随机，但不同桶的批次绝不交错。
+            # 目的是让同一分辨率连续跑完，避免每步切换 shape 触发 oneDNN primitive 重建 / XPU 分配器按形状缓存膨胀。
             by_bucket = {}
             for bbi in self.buckets_indices:
                 by_bucket.setdefault(bbi.bucket_index, []).append(bbi)
-            order = list(by_bucket.keys())
-            random.shuffle(order)
+            order = sorted(
+                by_bucket.keys(),
+                key=lambda bi: self.bucket_manager.resos[bi][0] * self.bucket_manager.resos[bi][1],
+                reverse=True,
+            )
             grouped = []
             for bi in order:
                 batches = by_bucket[bi]
@@ -4728,9 +4732,10 @@ def add_dataset_arguments(
     parser.add_argument(
         "--bucket_grouped_batches",
         action="store_true",
-        help="iterate all batches of one resolution bucket before moving to the next bucket, "
-        "shuffling bucket order and in-bucket batch order every epoch. Avoids per-step shape switching "
-        "so the XPU oneDNN primitive cache stays warm. Implies no DataLoader shuffle.",
+        help="iterate all batches of one resolution bucket before moving to the next bucket; buckets are ordered "
+        "from largest to smallest resolution area (repeating every epoch), batch order within a bucket is "
+        "shuffled. Avoids per-step shape switching so the XPU oneDNN primitive cache stays warm and the "
+        "allocator does not bloat per shape. Implies no DataLoader shuffle.",
     )
     parser.add_argument(
         "--resize_interpolation",

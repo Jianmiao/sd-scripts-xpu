@@ -469,6 +469,10 @@
                             <label><input type="checkbox" id="cfg-disable-bucket-shuffle"> 禁用分桶乱序</label>
                             <small>同一分辨率分桶内保持 DataLoader 顺序。</small>
                         </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="cfg-bucket-grouped-batches" checked> 按桶分组顺序（默认开启，推荐）</label>
+                            <small>同一分辨率分桶的批次连续跑完再换下一个桶，桶按分辨率从大到小依次跑、每轮循环；避免每步切换形状导致的掉速与显存膨胀。</small>
+                        </div>
 
                         <div
                             style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px;">

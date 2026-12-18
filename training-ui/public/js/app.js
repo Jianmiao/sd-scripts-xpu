@@ -434,6 +434,7 @@ function populateConfig(config) {
   $("cfg-vae-batch").value = t.vae_batch_size ?? 1;
   $("cfg-cache-te").checked = t.cache_text_encoder_outputs_to_disk ?? true;
   $("cfg-disable-bucket-shuffle").checked = t.disable_bucket_shuffle ?? false;
+  $("cfg-bucket-grouped-batches").checked = t.bucket_grouped_batches ?? true;
   // Progressive resolution schedule
   if (t.resolution_schedule) {
     $("cfg-progressive-reso").checked = true;
@@ -1131,6 +1132,7 @@ function gatherConfig() {
       ...($("cfg-disable-bucket-shuffle").checked && {
         disable_bucket_shuffle: true,
       }),
+      bucket_grouped_batches: $("cfg-bucket-grouped-batches").checked,
       multigpu_mode: isMultiGpu ? multiGpuMode : "ddp",
       ...(multiGpuMode === "tp_sp" && isMultiGpu
           ? {

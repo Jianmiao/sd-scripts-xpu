@@ -1152,6 +1152,10 @@ function buildSdxlTrainingConfig(jobName, jobPath, jobConfig) {
     if (ta.blocks_to_swap && ta.blocks_to_swap > 0) train.blocks_to_swap = ta.blocks_to_swap;
     if (ta.step_profile) train.step_profile = true;
     if (ta.profile_microbatch) train.profile_microbatch = true;
+    // 2026-12-18 汐安：按桶分组顺序（同分辨率批次连续跑完再换下一个桶，桶按分辨率从大到小、每轮循环）——
+    // 减少每步切换 shape 导致的 oneDNN primitive 重建与 XPU 分配器按形状缓存膨胀。默认开启，显式 false 才关。
+    if (ta.bucket_grouped_batches !== false) train.bucket_grouped_batches = true;
+    if (ta.disable_bucket_shuffle) train.disable_bucket_shuffle = true;
     // XPU-webui BEGIN: SDXL 续训支持（ta.resume / na.auto_resume_last_state）——
     // Anima 分支早就有，SDXL 白名单此前漏接，导致 --resume 写不进 merged config
     {
